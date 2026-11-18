@@ -41,7 +41,7 @@ function Land3() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [sent, setSent] = useState(false);
-  const trust = "94";
+  const doneStages = "12";
   const DIG = ["0", "1", "9", "4", "7", "3", "2", "8"];
 
   return (
@@ -114,17 +114,20 @@ function Land3() {
 
         <section className="wrap l3sec">
           <div className="l3trust">
+            {/* Было «Индекс доверия» — убран по решению заказчика (17.11):
+                методики расчёта нет, поэтому на табло теперь не выдуманная
+                оценка, а конкретный факт — закрытые этапы на платформе. */}
             <div>
-              <h2>Индекс доверия вместо резюме</h2>
-              <p>Собирается из подтверждённых документов, закрытых этапов и отзывов заказчиков. Заказчик видит цифру, а не обещания — и фильтрует базу по ней.</p>
-              <a className="l3link" href="Функция (новый дизайн).html">Как считается индекс</a>
+              <h2>Подтверждённый опыт вместо резюме</h2>
+              <p>Документы, закрытые этапы и отзывы заказчиков платформа проверяет сама. Заказчик видит подтверждения, а не обещания.</p>
+              <a className="l3link" href="Функция (новый дизайн).html">Как проходит проверка</a>
             </div>
             <div className="l3trust__r">
               <div className="l3board">
-                {trust.split("").map((d, i) => <span key={i} className="l3dig">{d}</span>)}
+                {doneStages.split("").map((d, i) => <span key={i} className="l3dig">{d}</span>)}
                 <span className="l3dig l3dig--gh">{DIG[(slide + 2) % DIG.length]}</span>
               </div>
-              <span className="l3trust__n">Уровень «Эталон» · 12 закрытых этапов</span>
+              <span className="l3trust__n">Закрытых этапов · СРО и НРС подтверждены</span>
               <div className="l3trust__b">
                 <a className="l3btn l3btn--d" href="Функция (регистрация исполнителя).html">Собрать профиль</a>
                 <a className="l3btn l3btn--l" href="Функция (новый дизайн).html">Смотреть исполнителей</a>

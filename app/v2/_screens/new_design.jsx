@@ -88,8 +88,8 @@ const TILES = [
     v: (<><span className="chipmini">ПРОЕКТИРОВАНИЕ</span><div className="cardstub"><span className="t">Котельная 4,2 МВт</span><div className="row g8">{["ОВ", "ЭОМ", "АР"].map(s => <span className="tag" key={s} style={{ height: 20, fontSize: 11 }}>{s}</span>)}</div></div><div className="row-mini"><span className="b">3</span>отклика<span className="spacer" /><span className="num">45 дней</span></div></>) },
   {
     t: "Подбор исполнителей", go: "pick", cta: "Смотреть исполнителей", bg: "#E2E7F4",
-    d: "У каждого — СРО, страховка и история сделок. Индекс доверия показывает риск одной цифрой.",
-    v: (<><span className="chipmini">ИНДЕКС ДОВЕРИЯ</span><div className="row-mini"><span className="b">ТС</span>ООО «Техносфера»<span className="spacer" /><span className="num">91</span></div><div className="row-mini"><span className="b">ИГ</span>ИнжГрупп<span className="spacer" /><span className="num">84</span></div></>) },
+    d: "У каждого — СРО, страховка и история сделок, проверенные платформой.",
+    v: (<><span className="chipmini">ПРОВЕРЕННЫЕ ИСПОЛНИТЕЛИ</span><div className="row-mini"><span className="b">ТС</span>ООО «Техносфера»<span className="spacer" /><span className="num">СРО</span></div><div className="row-mini"><span className="b">ИГ</span>ИнжГрупп<span className="spacer" /><span className="num">СРО</span></div></>) },
   {
     t: "Экспертиза и сдача", go: "exp", cta: "Посмотреть трекер", bg: "#F2E3D9",
     d: "Видно, на каком шаге проект, что требует вашего ответа и сколько осталось до заключения.",
