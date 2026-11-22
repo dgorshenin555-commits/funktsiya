@@ -9,7 +9,7 @@ import { SCREENS } from "./registry";
 import { authUrl } from "./links";
 import { useApp } from "@/lib/store";
 import { REGIONS } from "@/lib/constants";
-import { DIRECTIONS, getDirectionSections, LEGACY_TO_DIRECTIONS } from "@/lib/directions";
+import { DIRECTIONS, getDirectionSections, migrateDirectionSpecializations, directionLegacyCategories, specializationUnion } from "@/lib/directions";
 const { useState } = React;
 const Arr = ({ s = 14 }) => (<svg width={s} height={s} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M3 8h10M9 4l4 4-4 4" /></svg>);
 const Search = ({ s = 15 }) => (<svg width={s} height={s} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><circle cx="7" cy="7" r="4.4" /><path d="M10.4 10.4L14 14" /></svg>);
@@ -206,7 +206,7 @@ function Settings() {
   const [phone, setPhone] = useState("");
   const [region, setRegion] = useState("");
   const [dirs, setDirs] = useState([]);       // коды направлений: pd, rd, calc…
-  const [secs, setSecs] = useState([]);
+  const [specs, setSpecs] = useState([]);
   const [objType, setObjType] = useState("capital_building");
   const [saved, setSaved] = useState(""); // какой блок только что сохранён: "profile" | "spec"
 
@@ -250,7 +250,12 @@ function Settings() {
     setSaved("profile");
   };
   const saveSpec = () => {
-    updateUser({ executorCategories: dirs, specializations: secs });
+    const directionSpecializations = dirs.flatMap(direction => ["capital_building", "linear_object"].map(objectType => {
+      const allowed = getDirectionSections(direction, objectType).map(s => s.code || s.number);
+      const sections = specs.find(s => s.direction === direction && s.objectType === objectType)?.sections || [];
+      return { direction, objectType, sections: sections.filter(s => allowed.includes(s)) };
+    }));
+    updateUser({ executorCategories: directionLegacyCategories(dirs), directionSpecializations, specializations: specializationUnion(directionSpecializations) });
     setSaved("spec");
   };
 
@@ -300,13 +305,18 @@ function Settings() {
                 </div>
                 {/* Разделы показываем только у направлений, где состав реально есть:
                     у «Эксперта» и «Чертёжника» в справочнике одна запись-заглушка. */}
-                {dirs.filter(d => d === "pd" || d === "rd").map(code => {
+                {dirs.map(code => {
                   const dir = DIRECTIONS.find(x => x.code === code);
                   const list = getDirectionSections(code, objType);
+                  const secs = specs.find(s => s.direction === code && s.objectType === objType)?.sections || [];
+                  const toggleSection = value => setSpecs(current => {
+                    const rest = current.filter(s => s.direction !== code || s.objectType !== objType);
+                    return [...rest, { direction: code, objectType: objType, sections: secs.includes(value) ? secs.filter(s => s !== value) : [...secs, value] }];
+                  });
                   return (
                     <div className="field" key={code}>
                       <label>Разделы · {dir.name}</label>
-                      {code === "pd" && (
+                      {(
                         <div className="picks" style={{ marginBottom: 8 }}>
                           {[["capital_building", "Капитальные объекты"], ["linear_object", "Линейные объекты"]].map(([v, l]) => (
                             <button key={v} type="button"
@@ -320,7 +330,7 @@ function Settings() {
                           <button key={code + sec.number} type="button" title={sec.number + ". " + sec.name}
                             className={"pick" + (secs.includes(sec.code || sec.number) ? " on" : "")}
                             style={sec.parent ? { marginLeft: 14 } : undefined}
-                            onClick={() => tgl(secs, setSecs, sec.code || sec.number)}>
+                            onClick={() => toggleSection(sec.code || sec.number)}>
                             {sec.code || sec.number}
                           </button>
                         ))}

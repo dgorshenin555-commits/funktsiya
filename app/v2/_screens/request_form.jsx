@@ -6,9 +6,9 @@
    генератор не гоняем — он вернёт файл к состоянию выгрузки. */
 import * as React from "react";
 import { SCREENS } from "./registry";
-import { STAGE_P_CAPITAL } from "@/lib/constants";
-const STEPS = ["Тип объекта", "Регион и стадия", "Разделы", "Бюджет и сроки", "Файлы"];
-const STAGE_OPTS = [["Эскиз", "Эскизный проект"], ["П", "Стадия «Проект»"], ["ПД", "Проектная документация"], ["РД", "Рабочая документация"]];
+import { DIRECTIONS, getDirectionSections } from "@/lib/directions";
+const STEPS = ["Тип объекта", "Регион и направление", "Разделы", "Бюджет и сроки", "Файлы"];
+const STAGE_OPTS = DIRECTIONS.map(d => [d.code, d.name]);
 const ATTRACT = ["Один специалист", "Команда", "Организация"];
 const TYPES = [
   ["Коммерческая недвижимость", "building", "Офисы, ТЦ, склады, гостиницы"],
@@ -26,28 +26,32 @@ const SUBTYPES = {
   "Здания и сооружения": ["Школа / детсад", "Больница", "Спортобъект", "Админздание", "Другое"],
   "Частное строительство": ["Жилой дом", "Коттедж", "Баня / хозблок", "Участок", "Другое"],
 };
-/* Справочник разделов стадии П — общий источник lib/constants.ts */
-const ALL_SECTIONS = STAGE_P_CAPITAL.map(s => s.code);
-const SECTION_NAMES = Object.fromEntries(STAGE_P_CAPITAL.map(s => [s.code, s.name]));
+/* Совместимые экспорты для старых экранов; мастер получает разделы по контексту CRM. */
+const ALL_SECTIONS = getDirectionSections("pd").map(s => s.code);
+const SECTION_NAMES = Object.fromEntries(getDirectionSections("pd").map(s => [s.code, s.name]));
 /* Форма стартует пустой: всё, что видно в предпросмотре, должен выбрать сам
    заказчик — иначе он не понимает, откуда взялись данные в его заявке. */
 const DEFAULTS = {
   type: "", subtype: "", title: "", region: "",
   stage: "", attract: "", sel: [], budget: "", due: "",
-  byOffer: true, files: 0, note: "",
+  byOffer: true, files: [], note: "",
 };
 const fmtRub = n => n.toLocaleString("ru-RU");
 const sectPlural = n => { const a = Math.abs(n) % 100, b = a % 10; if (a > 10 && a < 20) return "разделов"; if (b > 1 && b < 5) return "раздела"; if (b === 1) return "раздел"; return "разделов"; };
 const stageName = code => (STAGE_OPTS.find(s => s[0] === code) || [])[1] || code;
 const exemptExpertise = type => type === "Частное строительство";
 /* сколько шагов заполнено — для счётчика предпросмотра */
-const filledCount = f => [f.type, f.region && f.stage && f.attract, f.sel.length, (f.byOffer || f.budget) && f.due ? 1 : (f.budget || f.due), f.files].filter(Boolean).length;
+const filledCount = f => [f.type && f.title.trim(), DIRECTIONS.some(d => d.code === f.stage) && f.attract, f.sel.length, (f.byOffer || f.budget) && f.due ? 1 : (f.budget || f.due), f.files.length].filter(Boolean).length;
 /* Готов ли шаг к переходу дальше. Обязательное — только то, без чего заявку
    нельзя показать исполнителям; подтип, бюджет, сроки и файлы необязательны. */
 const canNext = (step, f) => {
-  if (step === 0) return !!f.type;
-  if (step === 1) return !!(f.region && f.stage && f.attract);
-  if (step === 2) return f.sel.length > 0;
+  if (step === 0) return !!(f.type && f.title.trim());
+  if (step === 1) return !!(DIRECTIONS.some(d => d.code === f.stage) && f.attract);
+  if (step === 2) {
+    if (!DIRECTIONS.some(d => d.code === f.stage)) return false;
+    const valid = getDirectionSections(f.stage, f.type === "Линейные объекты" ? "linear_object" : "capital_building").map(s => s.code || s.number);
+    return f.sel.length > 0 && f.sel.every(s => valid.includes(s));
+  }
   return true;
 };
 /* поля мастера → карточка заявки в общем списке */
@@ -57,34 +61,16 @@ const buildRequest = f => ({
   city: f.region || "Регион не указан", type: [f.type, f.subtype].filter(Boolean).join(" · "), stage: stageName(f.stage),
   secs: f.sel, budget: f.byOffer || !f.budget ? "ждём предложений" : f.budget + " ₽",
   days: f.due ? "до " + f.due : "по согласованию", resp: 0, publ: "только что",
-  kind: "Проектирование", bids: [], attract: f.attract, files: f.files,
+  kind: "Проектирование", bids: [], attract: f.attract, files: f.files.length,
   note: (f.note || "").trim(), byOffer: f.byOffer, subtype: f.subtype, objType: f.type,
 });
 
 /* Стадии проектирования и разделы, которые к каждой относятся (ПП РФ №87 + практика ПИР).
    Используется и в мастере заявки, и в фильтрах списка заявок. */
-const STAGE_TREE = [
-  {
-    code: "ЭП", name: "Эскизный проект", n: 14,
-    secs: [["АР", "Архитектурные решения", 14], ["ГП", "Генеральный план", 9], ["ПЗУ", "Планировочная организация участка", 7], ["ТЭО", "Технико-экономическое обоснование", 5]],
-  },
-  {
-    code: "П", name: "Стадия «Проект»", n: 58,
-    secs: [["ПЗ", "Пояснительная записка", 58], ["ПЗУ", "Планировочная организация участка", 51], ["АР", "Архитектурные решения", 55], ["КР", "Конструктивные решения", 49], ["ЭОМ", "Система электроснабжения", 44], ["ВК", "Водоснабжение и водоотведение", 41], ["ОВиК", "Отопление, вентиляция, кондиционирование", 39], ["СС", "Сети связи", 24], ["ТХ", "Технологические решения", 18], ["ПОС", "Проект организации строительства", 46], ["ООС", "Охрана окружающей среды", 33], ["ПБ", "Пожарная безопасность", 37], ["ОДИ", "Доступ инвалидов", 21], ["ЭЭ", "Энергоэффективность", 19], ["ГОЧС", "ГО и предупреждение ЧС", 12], ["СМ", "Смета на строительство", 29]],
-  },
-  {
-    code: "ПД", name: "Проектная документация (на экспертизу)", n: 31,
-    secs: [["ПЗ", "Пояснительная записка", 31], ["АР", "Архитектурные решения", 28], ["КР", "Конструктивные решения", 27], ["ЭОМ", "Система электроснабжения", 22], ["ВК", "Водоснабжение и водоотведение", 21], ["ОВиК", "Отопление, вентиляция, кондиционирование", 20], ["ПОС", "Проект организации строительства", 24], ["ООС", "Охрана окружающей среды", 18], ["ПБ", "Пожарная безопасность", 23], ["СМ", "Смета на строительство", 26]],
-  },
-  {
-    code: "РД", name: "Рабочая документация", n: 44,
-    secs: [["АР", "Архитектурные решения", 40], ["КЖ", "Конструкции железобетонные", 38], ["КМ", "Конструкции металлические", 26], ["ЭОМ", "Электрооборудование и освещение", 34], ["ВК", "Внутренние системы В и К", 31], ["НВК", "Наружные сети В и К", 17], ["ОВиК", "Отопление, вентиляция, кондиционирование", 29], ["ТС", "Теплоснабжение", 14], ["СС", "Сети связи", 19], ["АУПТ", "Автоматика пожаротушения", 12], ["ТХ", "Технологические решения", 15], ["ТУС", "Технические условия и узлы", 9]],
-  },
-  {
-    code: "ОИ", name: "Обоснование инвестиций", n: 12,
-    secs: [["ТЭО", "Технико-экономическое обоснование", 12], ["ГП", "Генеральный план", 8], ["СМ", "Сметный расчёт", 10]],
-  },
-];
+const STAGE_TREE = DIRECTIONS.map(d => ({
+  code: d.code, name: d.name, n: 0,
+  secs: getDirectionSections(d.code).map(s => [s.code || s.number, s.name, 0]),
+}));
 
 SCREENS.REQ_FORM = {
   STEPS, STAGE_OPTS, ATTRACT, TYPES, SUBTYPES, ALL_SECTIONS, SECTION_NAMES,

@@ -1,3 +1,5 @@
+import type { DirectionCode, DirectionObjectType } from './directions';
+
 // === Роли пользователей ===
 export type UserRole = 'customer' | 'designer' | 'expert' | 'manufacturer';
 
@@ -5,7 +7,14 @@ export type UserRole = 'customer' | 'designer' | 'expert' | 'manufacturer';
 // Один человек может совмещать несколько категорий. role при этом остаётся
 // производной для совместимости: designer, если среди категорий есть
 // «Проектировщик», иначе expert.
-export type ExecutorCategory = 'designer' | 'surveyor' | 'calculator' | 'draftsman' | 'scan3d';
+export type ExecutorCategory = 'designer' | 'surveyor' | 'calculator' | 'draftsman' | 'scan3d' | 'expert';
+
+// === Контекст специализации: шифры разных направлений независимы ===
+export interface DirectionSpecialization {
+  direction: DirectionCode;
+  objectType: DirectionObjectType;
+  sections: string[];
+}
 
 // === Пользователь ===
 export interface User {
@@ -24,6 +33,7 @@ export interface User {
   executorCategories?: ExecutorCategory[];
   stages?: DesignStage[];
   specializations?: string[];
+  directionSpecializations?: DirectionSpecialization[];
   sroNumber?: string;
   description?: string;
   createdAt: string;

@@ -4,6 +4,9 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { User, UserRole, ExecutorCategory, Order, OrderResponse, StandardDocument, ExpertiseResponse, ExpertiseProject, ExpertiseRequest } from './types';
 import { MOCK_ORDERS, MOCK_RESPONSES, MOCK_STANDARDS, MOCK_EXPERTISE_REQUESTS, MOCK_EXPERTISE_PROJECTS, MOCK_EXPERTISE_RESPONSES } from './mock-data';
 
+import { readTabUser, writeTabSession } from './tab-session';
+
+// === Shared legacy domain and tab-local identity ===
 interface AppState {
   user: User | null;
   orders: Order[];
@@ -95,19 +98,20 @@ function loadState(): AppState {
     if (saved) {
       const parsed = JSON.parse(saved);
       return {
-        user: parsed.user || null,
-        orders: parsed.orders?.length ? parsed.orders : MOCK_ORDERS,
-        responses: parsed.responses?.length ? parsed.responses : MOCK_RESPONSES,
+        user: readTabUser(sessionStorage, JSON.parse(localStorage.getItem('pm_users') || '[]')),
+        orders: Array.isArray(parsed.orders) ? parsed.orders : MOCK_ORDERS,
+        responses: Array.isArray(parsed.responses) ? parsed.responses : MOCK_RESPONSES,
         favoriteStandardsByUser: parsed.favoriteStandardsByUser && typeof parsed.favoriteStandardsByUser === 'object' ? parsed.favoriteStandardsByUser : {},
       };
     }
   } catch {}
-  return { user: null, orders: MOCK_ORDERS, responses: MOCK_RESPONSES, favoriteStandardsByUser: {} };
+  return { user: readTabUser(sessionStorage, JSON.parse(localStorage.getItem('pm_users') || '[]')), orders: MOCK_ORDERS, responses: MOCK_RESPONSES, favoriteStandardsByUser: {} };
 }
 
 function saveState(state: AppState) {
   if (typeof window === 'undefined') return;
-  localStorage.setItem('pm_state', JSON.stringify(state));
+  const { user: _user, ...domain } = state;
+  localStorage.setItem('pm_state', JSON.stringify(domain));
 }
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
@@ -121,14 +125,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setNotice({ id: noticeCounter.current, message });
   }, []);
 
+  // === Read-only hydration and storage updates never publish session state ===
   useEffect(() => {
     setState(loadState());
     setMounted(true);
+    const onStorage = (event: StorageEvent) => {
+      if (event.storageArea !== localStorage) return;
+      if (event.key === 'pm_users' || event.key === null) {
+        const user = readTabUser(sessionStorage, JSON.parse(localStorage.getItem('pm_users') || '[]'));
+        setState((prev) => ({ ...prev, user }));
+      }
+      if (event.key === 'pm_state' || event.key === null) {
+        const shared = loadState();
+        setState((prev) => ({ ...shared, user: prev.user }));
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
 
-  useEffect(() => {
-    if (mounted) saveState(state);
-  }, [state, mounted]);
+  // === Legacy actions merge against fresh shared storage, outside React updaters ===
+  const changeDomain = useCallback((change: (fresh: AppState) => AppState) => {
+    const next = change(loadState());
+    saveState(next);
+    setState((prev) => ({ ...next, user: prev.user }));
+  }, []);
 
   const login = useCallback((email: string, password: string) => {
     if (typeof window === 'undefined') return false;
@@ -144,6 +165,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!safe.executorCategories && (safe.role === 'designer' || safe.role === 'expert')) {
       safe.executorCategories = [safe.role === 'designer' ? 'designer' : 'surveyor'];
     }
+    writeTabSession(sessionStorage, safe.id);
     setState((prev) => ({ ...prev, user: safe }));
     return true;
   }, []);
@@ -171,6 +193,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     users.push(newUser);
     localStorage.setItem('pm_users', JSON.stringify(users));
     const { password: _pw, recoveryCode: _rc, ...safe } = newUser;
+    writeTabSession(sessionStorage, safe.id);
     setState((prev) => ({ ...prev, user: safe }));
     return recoveryCode;
   }, []);
@@ -197,12 +220,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!safe.executorCategories && (safe.role === 'designer' || safe.role === 'expert')) {
       safe.executorCategories = [safe.role === 'designer' ? 'designer' : 'surveyor'];
     }
+    writeTabSession(sessionStorage, safe.id);
     setState((prev) => ({ ...prev, user: safe }));
     return true;
   }, [findUserByPhone]);
 
   // Регистрация по номеру: аккаунт настоящий и ничем не отличается от почтового —
-  // попадает в pm_users и в pm_state.user, значит может публиковать заявки и
+  // попадает в pm_users, id сессии — в sessionStorage, значит может публиковать заявки и
   // откликаться. Пароля у него нет: вход — подтверждение номера. Код
   // восстановления всё равно выдаём, чтобы у аккаунта был хоть один способ
   // доступа, если номер сменится, и чтобы экран после регистрации был один
@@ -234,6 +258,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     users.push(newUser);
     localStorage.setItem('pm_users', JSON.stringify(users));
     const { password: _pw, recoveryCode: _rc, ...safe } = newUser;
+    writeTabSession(sessionStorage, safe.id);
     setState((prev) => ({ ...prev, user: safe }));
     return recoveryCode;
   }, []);
@@ -253,27 +278,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
+    writeTabSession(sessionStorage, null);
     setState((prev) => ({ ...prev, user: null }));
   }, []);
 
+  // === Shared profile edits preserve the tab-selected immutable identity ===
   const updateUser = useCallback((patch: Partial<Omit<User, 'id' | 'createdAt'>>) => {
-    setState((prev) => {
-      if (!prev.user) return prev;
-      const updated: User = { ...prev.user, ...patch };
-      if (typeof window !== 'undefined') {
-        const users = JSON.parse(localStorage.getItem('pm_users') || '[]') as User[];
-        const idx = users.findIndex((u) => u.id === updated.id);
-        if (idx >= 0) {
-          users[idx] = { ...users[idx], ...patch };
-        } else {
-          users.push(updated);
-        }
-        localStorage.setItem('pm_users', JSON.stringify(users));
-      }
-      return { ...prev, user: updated };
-    });
+    const users = JSON.parse(localStorage.getItem('pm_users') || '[]') as User[];
+    const id = sessionStorage.getItem('pm_session_id');
+    const idx = users.findIndex((user) => user.id === id);
+    if (idx < 0) return;
+    users[idx] = { ...users[idx], ...patch, id: users[idx].id, createdAt: users[idx].createdAt };
+    localStorage.setItem('pm_users', JSON.stringify(users));
+    const user = readTabUser(sessionStorage, users);
+    setState((prev) => ({ ...prev, user }));
   }, []);
 
+  // === Compatibility order actions read fresh data instead of stale tab snapshots ===
   const addOrder = useCallback((orderData: Omit<Order, 'id' | 'createdAt' | 'responsesCount' | 'customerId' | 'customerName'>) => {
     const newOrder: Order = {
       ...orderData,
@@ -283,14 +304,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       responsesCount: 0,
       createdAt: new Date().toISOString(),
     };
-    setState((prev) => ({ ...prev, orders: [newOrder, ...prev.orders] }));
+    changeDomain((prev) => ({ ...prev, orders: [newOrder, ...prev.orders] }));
     return newOrder;
-  }, [state.user]);
+  }, [state.user, changeDomain]);
 
   const addResponse = useCallback((responseData: Omit<OrderResponse, 'id' | 'createdAt' | 'designerId' | 'designerName' | 'designerCompany'>) => {
     const me = state.user?.id || '';
     // Один проектировщик — один отклик на заявку (BUG-021).
-    if (state.responses.some((r) => r.orderId === responseData.orderId && r.designerId === me)) {
+    if (loadState().responses.some((r) => r.orderId === responseData.orderId && r.designerId === me)) {
       return false;
     }
     const newResponse: OrderResponse = {
@@ -301,7 +322,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       designerCompany: state.user?.company,
       createdAt: new Date().toISOString(),
     };
-    setState((prev) => {
+    changeDomain((prev) => {
       // Повторная проверка внутри апдейтера — защита от гонки при двойном клике.
       if (prev.responses.some((r) => r.orderId === responseData.orderId && r.designerId === me)) {
         return prev;
@@ -317,7 +338,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
     });
     return true;
-  }, [state.user, state.responses]);
+  }, [state.user, changeDomain]);
 
   const hasResponded = useCallback((orderId: string) => {
     const me = state.user?.id;
@@ -326,7 +347,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // Выбор исполнителя заказчиком: заявка переходит «В работу» (BUG-019).
   const selectExecutor = useCallback((orderId: string, designerId: string, designerName: string) => {
-    setState((prev) => ({
+    changeDomain((prev) => ({
       ...prev,
       orders: prev.orders.map((o) =>
         o.id === orderId
@@ -334,11 +355,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           : o
       ),
     }));
-  }, []);
+  }, [changeDomain]);
 
   // Приглашение проектировщика в «Команду проекта» заявки (I15).
   const toggleInvitedDesigner = useCallback((orderId: string, designerId: string) => {
-    setState((prev) => ({
+    changeDomain((prev) => ({
       ...prev,
       orders: prev.orders.map((o) => {
         if (o.id !== orderId) return o;
@@ -351,7 +372,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         };
       }),
     }));
-  }, []);
+  }, [changeDomain]);
 
   const getOrderById = useCallback((id: string) => {
     return state.orders.find((o) => o.id === id);
@@ -370,13 +391,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [state.responses, state.user]);
 
   const toggleFavoriteStandard = useCallback((code: string) => {
-    setState((prev) => {
+    changeDomain((prev) => {
       const key = prev.user?.id ?? 'anon';
       const current = prev.favoriteStandardsByUser[key] ?? DEFAULT_FAVORITES;
       const updated = current.includes(code) ? current.filter((c) => c !== code) : [...current, code];
       return { ...prev, favoriteStandardsByUser: { ...prev.favoriteStandardsByUser, [key]: updated } };
     });
-  }, []);
+  }, [changeDomain]);
 
   const favoriteStandards = state.favoriteStandardsByUser[state.user?.id ?? 'anon'] ?? DEFAULT_FAVORITES;
 
@@ -433,6 +454,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
+// === Context hook for archived screens and the workspace ===
 export function useApp() {
   const ctx = useContext(AppContext);
   if (!ctx) throw new Error('useApp must be used inside AppProvider');

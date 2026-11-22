@@ -23,6 +23,7 @@ export const REGIONS = [
 // === Категории исполнителя (вопрос 18) ===
 export const EXECUTOR_CATEGORIES: { value: ExecutorCategory; label: string; hint: string }[] = [
   { value: 'designer', label: 'Проектировщик', hint: 'Разделы ПД и РД по выбранным направлениям' },
+  { value: 'expert', label: 'Эксперт', hint: 'Экспертные работы' },
   { value: 'surveyor', label: 'Обследователь', hint: 'Обследование зданий, обмеры, техсостояние' },
   { value: 'calculator', label: 'Расчётчик', hint: 'Расчётно-конструкторские работы' },
   { value: 'draftsman', label: 'Чертёжник', hint: 'Чертёжно-графические работы, 2D/BIM' },

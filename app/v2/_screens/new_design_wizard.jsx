@@ -8,12 +8,13 @@ import * as React from "react";
 import { SCREENS } from "./registry";
 import { authUrl } from "./links";
 import { useApp } from "@/lib/store";
-import { STAGE_P_CAPITAL, OBJECT_TYPE_LABELS, STAGE_LABELS, REGIONS } from "@/lib/constants";
+import { OBJECT_TYPE_LABELS, REGIONS } from "@/lib/constants";
+import { DIRECTIONS, getDirectionSections } from "@/lib/directions";
+import { useWorkspace } from "@/lib/workspace-context";
 const { useState, useRef, useEffect } = React;
 
 /* Маппинг полей мастера Б → модель общего хранилища (label → код). */
 const TYPE_CODE = Object.fromEntries(Object.entries(OBJECT_TYPE_LABELS).map(([code, label]) => [label, code]));
-const STAGE_CODE = Object.fromEntries(Object.entries(STAGE_LABELS).map(([code, label]) => [label, code]));
 const SCALE_CODE = { "Один специалист": "single", "Команда": "team", "Организация": "org" };
 
 /* ---------- иконки ---------- */
@@ -45,7 +46,7 @@ const Back = () => (<svg width="14" height="14" viewBox="0 0 16 16" fill="none" 
 
 /* ---------- данные: общий источник (request_form.jsx) ---------- */
 const RF = SCREENS.REQ_FORM;
-const { STEPS, STAGE_OPTS, ATTRACT, TYPES, SUBTYPES, ALL_SECTIONS, SECTION_NAMES, DEFAULTS, sectPlural, exemptExpertise, filledCount, canNext, buildRequest } = RF;
+const { STEPS, STAGE_OPTS, ATTRACT, TYPES, SUBTYPES, DEFAULTS, sectPlural, exemptExpertise, filledCount, canNext, buildRequest } = RF;
 
 /* ---------- календарь ---------- */
 const RU_MONTHS = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
@@ -203,7 +204,8 @@ function PrevRow({ icon, label, value, hot, children }) {
 
 /* ---------- мастер ---------- */
 function OrderNew({ go, onPublish }) {
-  const { user, addOrder } = useApp();
+  const { user } = useApp();
+  const { run, upload } = useWorkspace();
   const [step, setStep] = useState(0);
   const [type, setType] = useState(DEFAULTS.type);
   const [subtype, setSubtype] = useState(DEFAULTS.subtype);
@@ -216,7 +218,41 @@ function OrderNew({ go, onPublish }) {
   const [due, setDue] = useState(DEFAULTS.due);
   const [byOffer, setByOffer] = useState(DEFAULTS.byOffer);
   const [files, setFiles] = useState(DEFAULTS.files);
+  // FileList меняется при очистке input: снимаем копию до обновления React.
+  const fileQueue = useRef([]);
+  const fileInput = useRef(null);
+  const [savedFiles, setSavedFiles] = useState([]);
+  const selectFiles = event => {
+    const selected = Array.from(event.currentTarget.files || []);
+    if (pending.current.busy) return;
+    fileQueue.current = [...fileQueue.current, ...selected];
+    setFiles(fileQueue.current);
+    event.currentTarget.value = "";
+  };
+  const removeFile = file => {
+    if (pending.current.busy || pending.current.uploaded.has(file)) return;
+    fileQueue.current = fileQueue.current.filter(item => item !== file);
+    setFiles(fileQueue.current);
+  };
   const [note, setNote] = useState(DEFAULTS.note);
+
+  // === Раздельная память разделов и состояние повторной загрузки ===
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const pending = useRef({ id: null, order: null, req: null, uploaded: new Set(), busy: false });
+  const objectContext = type === "Линейные объекты" ? "linear_object" : "capital_building";
+  const sectionList = DIRECTIONS.some(d => d.code === stage) ? getDirectionSections(stage, objectContext) : [];
+  const ALL_SECTIONS = sectionList.map(s => s.code || s.number);
+  const SECTION_NAMES = Object.fromEntries(sectionList.map(s => [s.code || s.number, s.name]));
+  const contexts = useRef({});
+  const previous = useRef("");
+  const context = stage + ":" + objectContext;
+  useEffect(() => {
+    if (previous.current === context) return;
+    contexts.current[previous.current] = sel;
+    setSel((contexts.current[context] || []).filter(s => ALL_SECTIONS.includes(s)));
+    previous.current = context;
+  }, [context]);
 
   /* Гость дошёл бы до последнего шага и только там узнал, что нужен вход, —
      поэтому просим войти сразу. Хуки выше: порядок вызовов не должен меняться. */
@@ -239,6 +275,7 @@ function OrderNew({ go, onPublish }) {
     </div>
   );
 
+  if (user.role !== "customer") return <div className="wrap page"><h2>Создание заявки доступно заказчику</h2><button onClick={() => go("reqs")}>К заявкам</button></div>;
   const toggle = s => setSel(p => p.includes(s) ? p.filter(x => x !== s) : [...p, s]);
 
   const form = { type, subtype, title, region, stage, attract, sel, budget, due, byOffer, files, note };
@@ -250,37 +287,37 @@ function OrderNew({ go, onPublish }) {
      дизайна): заявку видят исполнители в обеих версиях. Карточка req остаётся
      для экрана «Ход заявки» (ReqTrack). */
   const stageName = (STAGE_OPTS.find(s => s[0] === stage) || [])[1] || stage;
-  const publish = () => {
-    if (!user) {
-      // Без входа хранилище не знает автора заявки; вход общий с основным дизайном.
-      window.location.href = authUrl();
-      return;
-    }
-    const digits = String(budget).replace(/\D/g, "");
-    const specialists = [...new Set(sel.flatMap(code => (STAGE_P_CAPITAL.find(s => s.code === code) || {}).specialists || []))];
-    const typeLabel = [type, subtype].filter(Boolean).join(" · ");
-    const order = addOrder({
-      title: title.trim() || typeLabel,
-      description: (subtype && subtype !== "Другое" ? subtype + ". " : "") + note.trim(),
-      objectType: TYPE_CODE[type] || "commercial",
-      region,
-      scale: SCALE_CODE[attract] || "team",
-      stage: STAGE_CODE[stage] || "P",
-      sections: sel,
-      specialists,
-      budget: byOffer || !digits ? "Ждём предложений" : Number(digits).toLocaleString("ru-RU") + " ₽",
-      deadline: due || "",
-      status: "published",
-    });
-    const req = {
-      id: order.id, mine: true, live: true, t: order.title,
-      city: region || "Регион не указан", type: typeLabel, stage: stageName,
-      secs: sel, budget: byOffer || !digits ? "ждём предложений" : Number(digits).toLocaleString("ru-RU") + " ₽",
-      days: due ? "до " + due : "по согласованию", resp: 0, publ: "только что",
-      kind: "Проектирование", bids: [],
-      attract, files, note: note.trim(), byOffer, subtype, objType: type,
-    };
-    if (onPublish) onPublish(req); else go("reqs");
+  const publish = async () => {
+    if (pending.current.busy) return;
+    const invalid = [0, 1, 2].find(i => !canNext(i, form));
+    if (invalid !== undefined) { setStep(invalid); setError("Заполните обязательные поля заявки."); return; }
+    const selectedFiles = [...fileQueue.current];
+    pending.current.busy = true; setBusy(true); setError("");
+    try {
+      const digits = String(budget).replace(/\D/g, "");
+      if (!pending.current.id) pending.current.id = crypto.randomUUID();
+      if (!pending.current.order) {
+        const data = await run({ type: "createOrder", order: {
+          id: pending.current.id, customerId: user.id, customerName: user.name,
+          title: title.trim(), description: note.trim(), objectType: TYPE_CODE[type], region,
+          scale: SCALE_CODE[attract], direction: stage, stage: stage === "rd" ? "RD" : "PD",
+          sections: [...sel], specialists: [], budget: byOffer || !digits ? "Ждём предложений" : Number(digits).toLocaleString("ru-RU") + " ₽",
+          deadline: due || "", status: "published", responsesCount: 0, createdAt: new Date().toISOString(),
+        }});
+        pending.current.order = data.orders.find(o => o.id === pending.current.id);
+        if (!pending.current.order) throw new Error("Созданная заявка не найдена");
+        pending.current.req = { ...buildRequest(form), id: pending.current.id, live: true };
+      }
+      for (const file of selectedFiles) {
+        if (pending.current.uploaded.has(file)) continue;
+        const attachment = await upload(pending.current.id, file, "source");
+        pending.current.uploaded.add(file);
+        setSavedFiles(saved => [...saved, attachment]);
+      }
+      const req = { ...pending.current.req, files: selectedFiles.length };
+      if (onPublish) onPublish(req); else go("reqs");
+    } catch (e) { setError((pending.current.order ? "Заявка создана. Повторите загрузку файлов: " : "") + (e.message || "Ошибка сохранения")); }
+    finally { pending.current.busy = false; setBusy(false); }
   };
 
   return (
@@ -295,7 +332,7 @@ function OrderNew({ go, onPublish }) {
 
         <div className="stepper">
           {STEPS.map((s, i) => (
-            <button key={s} className={"stepper__i" + (i === step ? " on" : "") + (i < step ? " done" : "")} onClick={() => setStep(i)}>
+            <button key={s} className={"stepper__i" + (i === step ? " on" : "") + (i < step ? " done" : "")} disabled={busy || !!pending.current.order || (i > step && Array.from({ length: i }, (_, n) => n).some(n => !canNext(n, form)))} onClick={() => setStep(i)}>
               <span className="stepper__n">{i < step ? <Icon name="check" size={13} /> : i + 1}</span>
               <span className="stepper__l">{s}</span>
             </button>
@@ -306,7 +343,7 @@ function OrderNew({ go, onPublish }) {
           <div className="box wiz5__form">
             {step === 0 && (<div className="fade">
               <div className="field">
-                <label>Название заявки</label>
+                <label>Название заявки *</label>
                 <input className="inp" placeholder="Например: ЖК «Северный парк», корпус 2" value={title} onChange={e => setTitle(e.target.value)} />
               </div>
               <div className="field">
@@ -339,11 +376,11 @@ function OrderNew({ go, onPublish }) {
 
             {step === 1 && (<div className="fade">
               <div className="field">
-                <label>Регион</label>
+                <label>Регион · необязательно</label>
                 <RegionField value={region} onChange={setRegion} />
               </div>
               <div className="field">
-                <label>Стадия проектирования</label>
+                <label>Направление работ</label>
                 <div className="seclist">
                   {STAGE_OPTS.map(([code, name]) => (
                     <button key={code} type="button" className={"secitem" + (code === stage ? " on" : "")} onClick={() => setStage(code)}>
@@ -364,7 +401,7 @@ function OrderNew({ go, onPublish }) {
 
             {step === 2 && (<div className="fade">
               <div className="sec-h" style={{ marginBottom: 14 }}>
-                <label style={{ fontSize: 14, fontWeight: 500 }}>Разделы документации</label>
+                <label style={{ fontSize: 14, fontWeight: 500 }}>{stageName} · {objectContext === "linear_object" ? "Линейные объекты" : "Капитальные объекты"}</label>
                 <span className="lbl">Выбрано {sel.length} из {ALL_SECTIONS.length}</span>
               </div>
               <div className="seclist">
@@ -397,23 +434,29 @@ function OrderNew({ go, onPublish }) {
             {step === 4 && (<div className="fade">
               <div className="field">
                 <label>Описание задачи</label>
-                <textarea className="inp" rows="5" placeholder="Опишите задачу в свободной форме: особенности объекта, пожелания к решению, требования к исполнителю, важные сроки…" value={note} onChange={e => setNote(e.target.value)} />
+                <textarea className="inp" rows="5" disabled={busy || !!pending.current.order} placeholder="Опишите задачу в свободной форме: особенности объекта, пожелания к решению, требования к исполнителю, важные сроки…" value={note} onChange={e => setNote(e.target.value)} />
               </div>
               <div className="field" style={{ marginBottom: 0 }}>
                 <label>Файлы проекта</label>
-                <button type="button" className="drop" onClick={() => setFiles(f => f + 1)}>
+                <button type="button" className="drop" disabled={busy} onClick={() => fileInput.current?.click()}>
                   <Icon name="paperclip" size={24} />
-                  <span>Перетащите файлы DWG, IFC, PDF или нажмите для выбора</span>
+                  <span>Нажмите для выбора файлов проекта</span>
                 </button>
-                {files > 0 && <span className="hint">Прикреплено файлов: {files}</span>}
+                <input ref={fileInput} id="wizard-files" aria-label="Файлы проекта" type="file" multiple hidden disabled={busy} onChange={selectFiles} />
+                <div role="status" aria-live="polite">Выбрано файлов: {files.length}{savedFiles.length > 0 ? " · Сохранено: " + savedFiles.length : ""}</div>
+                <ul>{files.map((file, i) => <li key={i}>
+                  {file.name} · {file.size} байт · {pending.current.uploaded.has(file) ? "Сохранён" : busy ? "Ожидает сохранения" : "Готов к загрузке"}
+                  {" "}<button type="button" disabled={busy || pending.current.uploaded.has(file)} onClick={() => removeFile(file)}>Убрать</button>
+                </li>)}</ul>
               </div>
             </div>)}
 
+            {error && <p role="alert">{error}</p>}
             <div className="wizbar">
-              <button className="btn btn-line" disabled={step === 0} style={{ opacity: step === 0 ? .4 : 1 }} onClick={() => setStep(s => Math.max(0, s - 1))}>Назад</button>
+              <button className="btn btn-line" disabled={busy || !!pending.current.order || step === 0} style={{ opacity: step === 0 ? .4 : 1 }} onClick={() => setStep(s => Math.max(0, s - 1))}>Назад</button>
               {step < STEPS.length - 1
                 ? <button className="btn btn-ink" disabled={!nextOk} style={{ opacity: nextOk ? 1 : .4 }} onClick={() => setStep(s => s + 1)}>Далее <Arr /></button>
-                : <button className="btn btn-acid" onClick={publish}>Опубликовать заявку</button>}
+                : <button className="btn btn-acid" disabled={busy} onClick={publish}>{busy ? "Сохранение…" : pending.current.order ? "Повторить загрузку файлов" : "Опубликовать заявку"}</button>}
               <span className="lbl" style={{ marginLeft: "auto" }}>Шаг {step + 1} из {STEPS.length}</span>
             </div>
           </div>
@@ -425,22 +468,22 @@ function OrderNew({ go, onPublish }) {
             </div>
             {/* предпросмотр показывает только выбранное: пустое поле — прочерк, обложка без стадии пустая */}
             <div className="pv__cover">
-              <span className="pv__stage">{stage}</span>
+              <span className="pv__stage">{stageName}</span>
               <span className="pv__type">{type ? type.split(" ")[0] : ""}</span>
             </div>
             <h3>{title.trim() || "Новая заявка"}</h3>
-            <div className="pv__sub">{[stage && "Стадия " + stage, attract].filter(Boolean).join(" · ") || "—"}</div>
+            <div className="pv__sub">{[stage && stageName, attract].filter(Boolean).join(" · ") || "—"}</div>
             <div className="pv__rows">
               <PrevRow icon="building" label="Тип объекта" value={[type, subtype].filter(Boolean).join(" · ") || "—"} hot={step === 0} />
               <PrevRow icon="pin" label="Регион" value={region || "—"} hot={step === 1} />
-              <PrevRow icon="layers" label="Стадия / привлечение" value={[stage, attract].filter(Boolean).join(" · ") || "—"} hot={step === 1} />
+              <PrevRow icon="layers" label="Стадия / привлечение" value={[stageName, attract].filter(Boolean).join(" · ") || "—"} hot={step === 1} />
               {sel.length > 0 && (
                 <PrevRow icon="file" label={"Разделы · " + sel.length} hot={step === 2}>
-                  <div className="pv__codes">{sel.map(s => <span key={s} className="code">{s}</span>)}</div>
+                  <div className="pv__codes">{sel.map(s => <span key={s} className="code" title={SECTION_NAMES[s]}>{s} · {SECTION_NAMES[s]}</span>)}</div>
                 </PrevRow>
               )}
               {(budget || due || byOffer) && <PrevRow icon="calendar" label="Срок" value={due || "—"} hot={step === 3} />}
-              {files > 0 && <PrevRow icon="paperclip" label="Файлы" value={files + " шт."} hot={step === 4} />}
+              {files.length > 0 && <PrevRow icon="paperclip" label="Файлы" value={files.length + " шт."} hot={step === 4} />}
             </div>
             <div className="pv__price">
               {byOffer || !budget

@@ -12,6 +12,7 @@
    new_design_detail) — кто позже, тот и побеждает. Переставишь строки —
    поедет вид. */
 
+import { WorkspaceProvider } from '@/lib/workspace-context';
 import { SCREENS } from './_screens/registry';
 
 import './_screens/request_form';
@@ -45,5 +46,5 @@ import './_screens/new_design';
 export default function V2Page() {
   const NewApp = SCREENS.NewApp;
   if (!NewApp) return null;
-  return <NewApp />;
+  return <WorkspaceProvider><NewApp /></WorkspaceProvider>;
 }

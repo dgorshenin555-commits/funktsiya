@@ -1,0 +1,37 @@
+/* === Рабочие экраны: изолированные стили в палитре существующего /v2. === */
+.wh { min-width: 0; overflow-wrap: anywhere; }
+.wh h1 { margin: 16px 0 24px; }
+.wh h2 { font-size: 21px; margin: 0 0 16px; }
+.wh p { line-height: 1.55; }
+.wh .box { min-width: 0; margin-bottom: 16px; }
+.wh-grid, .wh-stats { display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 20px 0; align-items: start; }
+.wh-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.wh-stats b { display: block; font-size: 32px; margin-bottom: 8px; }
+.wh-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
+.wh-order { width: 100%; padding: 16px 0; display: flex; justify-content: space-between; gap: 16px; border: 0; border-top: 1px solid var(--line); color: inherit; background: transparent; text-align: left; cursor: pointer; }
+.wh-order > span { min-width: 0; }
+.wh-order b, .wh-order small, .wh-order .lbl { display: block; margin: 6px 0; }
+.wh-order > span:last-child { flex: 0 0 120px; }
+.wh-badge { display: inline-block; border: 1px solid var(--moss, #5d6b48); color: var(--ink); background: #edf3df; border-radius: 5px; padding: 4px 7px; font-size: 11px; margin-bottom: 8px; }
+.wh-badge--demo { border-style: dashed; background: #f4ece4; border-color: var(--clay, #ab7258); }
+.wh-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 24px 0; }
+.wh label { display: block; font-size: 14px; min-width: 0; }
+.wh input.inp, .wh select.inp { width: 100%; min-width: 0; margin-top: 7px; box-sizing: border-box; }
+.wh fieldset { border: 1px solid var(--line); margin-top: 16px; min-width: 0; }
+.wh-name { border: 0; padding: 0; font: inherit; color: inherit; text-align: left; background: transparent; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
+.wh .btn { white-space: normal; max-width: 100%; }
+.wh-demo { border: 1px dashed var(--clay, #ab7258); padding: 12px; margin-top: 20px; }
+.wh-demo .scroll { height: auto; overflow: visible; }
+.wh-demo .wrap { width: 100%; padding: 0; }
+.wh-demo-toggle { display: flex; align-items: center; gap: 8px; margin-bottom: 20px; }
+/* === Узкий экран: колонки и строки переносятся, имя/раздел не расширяют viewport. === */
+@media (max-width: 700px) {
+  .wh-grid, .wh-stats, .wh-filters { grid-template-columns: minmax(0, 1fr); }
+  .wh-order { flex-direction: column; gap: 6px; }
+  .wh-order > span:last-child { flex: auto; }
+  .wh-demo { padding: 8px; }
+}
+
+/* === Ошибка команды не сбрасывает форму приглашения и выбранную заявку. === */
+.wh-error { padding: 12px; border: 1px solid var(--clay, #ab7258); overflow-wrap: anywhere; }
+@media (max-width: 700px) { .nd .reqs .sec-h, .nd .reqs .sec-h > .row { flex-wrap: wrap; } .nd .reqs .seg { display: flex; flex-wrap: wrap; } .nd .reqs .rcard__top { flex-wrap: wrap; } }

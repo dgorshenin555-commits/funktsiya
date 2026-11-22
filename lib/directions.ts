@@ -240,3 +240,21 @@ export function LEGACY_TO_DIRECTIONS(saved?: string[] | null): DirectionCode[] {
   }
   return [...out];
 }
+
+// === Миграция профиля: только заявленные категории и точные шифры ===
+export function migrateDirectionSpecializations(user: import('./types').User): import('./types').DirectionSpecialization[] {
+  if (user.directionSpecializations) return user.directionSpecializations.map(s => ({ ...s, sections: [...s.sections] }));
+  const dirs = LEGACY_TO_DIRECTIONS(user.executorCategories?.length ? user.executorCategories : user.role === 'designer' ? ['designer'] : user.role === 'expert' ? ['expert'] : []);
+  return dirs.flatMap(direction => (['capital_building', 'linear_object'] as DirectionObjectType[]).map(objectType => ({
+    direction, objectType,
+    sections: getDirectionSections(direction, objectType).map(s => s.code || s.number).filter(s => (user.specializations || []).includes(s)),
+  })));
+}
+
+export function directionLegacyCategories(directions: DirectionCode[]): import('./types').ExecutorCategory[] {
+  return Object.entries(LEGACY_MAP).filter(([, codes]) => codes.some(c => directions.includes(c))).map(([category]) => category as import('./types').ExecutorCategory);
+}
+
+export function specializationUnion(entries: import('./types').DirectionSpecialization[]): string[] {
+  return [...new Set(entries.flatMap(s => s.sections))];
+}
