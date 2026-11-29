@@ -1,4 +1,13 @@
 /* === Рабочие экраны: изолированные стили в палитре существующего /v2. === */
+/* === 6.docx: compact listings and two-column specialization choices. === */
+.nd .requests-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:22px 0 16px}.nd .requests-heading h1{font-size:28px;margin:0}
+.nd .application-card{padding:18px}.nd .application-open{display:grid;grid-template-columns:115px minmax(0,1fr);gap:18px;width:100%;text-align:left;color:inherit}
+.application-thumb{display:block;align-self:stretch;border-radius:10px;overflow:hidden;background:var(--paper-2)}.application-thumb img{display:block;width:100%;height:100%;min-height:150px;object-fit:cover}
+.application-body{display:grid;min-width:0;gap:8px}.application-dates{font-size:11px;color:var(--ink-3)}.nd .application-title h3{font-size:19px;margin:0}.application-description{font-size:13px;color:var(--ink-2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.application-meta,.application-sections,.application-footer{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}.application-meta{font-size:12px;color:var(--ink-2)}.application-footer{justify-content:space-between;font-size:12px}.application-footer b{font-size:15px}.nd .application-open:focus-visible{outline:3px solid var(--acid);outline-offset:5px;border-radius:10px}
+.nd .settings-layout{max-width:960px;margin:0 auto}.nd .settings-sections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.nd .settings-sections .pick{height:auto;min-height:38px;text-align:left;white-space:normal;padding:9px 13px;line-height:1.4}
+.nd .topbar{gap:12px}.nd .topbar .nav{flex-shrink:1}.nd .requests-filter-toggle{display:none}.nd .application-meta span,.nd .application-footer b,.nd .application-footer>span{display:inline-flex;align-items:center;gap:5px}
+@media(max-width:700px){.nd .settings-sections{grid-template-columns:minmax(0,1fr)}.nd .application-card{padding:12px}.nd .application-open{grid-template-columns:64px minmax(0,1fr);gap:12px}.nd .application-title h3{font-size:16px}.application-meta{font-size:11px}.application-thumb img{min-height:120px}.nd .requests-filter-toggle{display:block;width:100%}.nd .requests-filter-body[data-open=false]{display:none}.nd .requests-filter-body[data-open=true]{margin-top:16px}.nd .topbar .nav{overflow-x:auto;justify-content:flex-start}.nd .topbar .nav button{flex:0 0 auto;min-width:76px;padding:0 10px}}
 .wh { min-width: 0; overflow-wrap: anywhere; }
 .wh h1 { margin: 16px 0 24px; }
 .wh h2 { font-size: 21px; margin: 0 0 16px; }

@@ -8,6 +8,7 @@ import * as React from "react";
 import { SCREENS } from "./registry";
 import { authUrl } from "./links";
 import { IMG } from "../_assets";
+import { Icon } from "../../_orders/icons";
 import { useApp } from "@/lib/store";
 import { useWorkspace } from "@/lib/workspace-context";
 import { WorkspaceHub, WorkspaceCatalog, WorkspaceProfile, WorkspaceMessages, WorkspaceGate, WorkspaceTabs, WorkspaceActivity, CustomerProjects, belongsToActor } from "./workspace-hub";
@@ -502,6 +503,7 @@ function Reqs({ go, pubs = [], curPublished, flash, onFlashOff, openMine, openLi
   const [q, setQ] = useState("");
   const toggle = v => setOn(p => p.includes(v) ? p.filter(x => x !== v) : [...p, v]);
   const [showDemo, setShowDemo] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const all = tab === "Демо-витрина" ? REQS.map(r => ({ ...r, demo: true, mine: false })) : pubs.filter(r => showDemo || !r.demo);
   const groups = buildFilters(all);
   const query = q.trim().toLowerCase();
@@ -519,21 +521,7 @@ function Reqs({ go, pubs = [], curPublished, flash, onFlashOff, openMine, openLi
   return (
     <div className="scroll">
       <div className="wrap">
-        <div className="rhead">
-          <div className="rhead__l">
-            <span className="lbl">{isExecutor ? "Заявки для отклика" : "Заявки заказчиков"}</span>
-            <h1>Заявки по всем<br />направлениям работ</h1>
-            <p>Задание, бюджет и срок указаны до отклика. Переписка, файлы и оплата по этапам — внутри сделки.</p>
-            <div className="row g8" style={{ flexWrap: "wrap" }}>
-              {canOrder && <button className="btn btn-acid btn-sm" onClick={() => goCli ? goCli() : go("new")}>Разместить заявку</button>}
-            </div>
-          </div>
-          <div className="rhead__r">
-            {DIRECTIONS.map(({ name: t, hint: d }) => (
-              <div className="rhead__row" key={t}><b>{t}</b><span>{d}</span></div>
-            ))}
-          </div>
-        </div>
+        <div className="requests-heading"><h1>Заявки</h1>{canOrder && <button className="btn btn-acid btn-sm" onClick={() => goCli ? goCli() : go("new")}>Разместить заявку</button>}</div>
       </div>
       {flash && (
         <div className="wrap"><div className="flash">
@@ -555,6 +543,8 @@ function Reqs({ go, pubs = [], curPublished, flash, onFlashOff, openMine, openLi
       </div>}
       <div className="wrap reqs">
         <aside className="rail">
+          <button className="btn btn-line requests-filter-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(v => !v)}>Фильтры и поиск{on.length || q ? " · выбраны" : ""}</button>
+          <div className="requests-filter-body" data-open={filtersOpen}>
           {isExecutor && <div className="rail__g"><label><input type="checkbox" checked={profileOnly} onChange={e => setProfileOnly(e.target.checked)} /> Мои направления и разделы</label><p className="lbl">{["Мои", "Демо-витрина"].includes(tab) ? "На этой вкладке фильтр профиля не применяется." : profileOnly ? "Совпадения по направлению, типу объекта и разделам профиля." : "Показаны заявки по всем направлениям и разделам."}</p><button className="btn btn-line btn-sm" onClick={() => go("set")}>Настроить профиль</button></div>}
           <div className="rail__g">
             <span className="lbl">Поиск</span>
@@ -570,6 +560,7 @@ function Reqs({ go, pubs = [], curPublished, flash, onFlashOff, openMine, openLi
             </div>
           ))}
           <button className="btn btn-line btn-sm" onClick={() => { setOn([]); setQ(""); setProfileOnly(false); }}>Сбросить фильтры</button>
+          </div>
         </aside>
 
         <main>
@@ -593,44 +584,11 @@ function Reqs({ go, pubs = [], curPublished, flash, onFlashOff, openMine, openLi
           <div style={{ display: "grid", gap: 14 }}>
             {!list.length && <div className="box" role="status"><h3>По выбранным фильтрам заявок нет</h3>{isExecutor && profileOnly && !["Мои", "Демо-витрина"].includes(tab) && <p>Подбор учитывает выбранные в профиле направления и разделы. Заполните профиль или отключите фильтр, чтобы посмотреть все заявки.</p>}<button className="btn btn-line btn-sm" onClick={() => {setProfileOnly(false);setOn([]);setQ("");setTab("Все");}}>Показать все заявки</button></div>}
             {list.map(r => (
-              <article className="card rcard rcard--guest" key={r.id} onClick={() => r.live ? (openLive && openLive(r.id)) : go(r.kind === "Экспертиза" ? "exp" : "detail")}>
-                <div className="rcard__top">
-                  <div style={{ minWidth: 0 }}>
-                    <div className="row g8" style={{ marginBottom: 10, flexWrap: "wrap" }}>
-                      <span className="stage" style={{ color: r.kind === "Экспертиза" ? "var(--clay)" : r.kind === "Обследование" ? "var(--signal)" : "var(--ink)" }}>
-                        <span className="dot" style={{ background: "currentColor" }} />{r.kind}
-                      </span>
-                      <span className="lbl">· {r.stage}</span>
-                      {r.hot && <span className="best">срочно</span>}
-                    </div>
-                    <span className={"wh-badge" + (r.demo ? " wh-badge--demo" : "")}>{r.demo ? "Демонстрационная заявка" : "Рабочая заявка"}</span><h3>{r.t}</h3>
-                    <div className="rcard__meta">
-                      <span className="tag solid">{r.city}</span>
-                      <span className="tag solid">{r.type}</span>
-                      {r.secs.map(s => <span className="tag" key={s}>{s}</span>)}
-                    </div>
-                  </div>
-                  <div style={{ textAlign: "right", flex: "0 0 auto" }}>
-                    <div className="lbl">Опубликовано {r.publ}</div>
-                  </div>
-                </div>
-                <div className="rcard__grid">
-                  <div className="f"><span>Бюджет</span><b>{user ? r.budget : budRange(r.budget)}</b></div>
-                  <div className="f"><span>Срок</span><b>{r.days}</b></div>
-                  <div className="f"><span>Разделов</span><b>{r.secs.length}</b></div>
-                  <div className="f"><span>Отклики</span><b>{r.resp > 0 ? r.resp : "ждём"}</b></div>
-                  <div className="f" style={{ justifySelf: "end", alignSelf: "end" }}>
-                    <button className="btn btn-line btn-sm" onClick={e => {
-                      e.stopPropagation();
-                      if (r.live) openLive && openLive(r.id);
-                      else go(r.kind === "Экспертиза" ? "exp" : "detail");
-                    }}>{r.demo ? "Открыть демонстрацию" : user && isExecutor && !r.mine ? "Откликнуться" : "Открыть заявку"} <Arr s={13} /></button>
-                  </div>
-                </div>
-                {!user && <div className="rlock">
-                  <span>Войдите, чтобы откликнуться и работать с заявкой</span>
-                  <button onClick={e => { e.stopPropagation(); regPro && regPro(); }}>Войти как исполнитель <Arr s={12} /></button>
-                </div>}
+              <article className="card application-card" key={r.id}>
+                <button className="application-open" aria-label={"Открыть заявку " + r.t} onClick={() => r.live ? openLive?.(r.id) : go(r.kind === "Экспертиза" ? "exp" : "detail")}>
+                  <span className="application-thumb">{IMG[({industrial:"hero-industrial-2.png",private:"hero-private-2.png"})[r.source?.objectType] || "hero-commercial-2.png"] && <img src={IMG[({industrial:"hero-industrial-2.png",private:"hero-private-2.png"})[r.source?.objectType] || "hero-commercial-2.png"]} alt=""/>}</span>
+                  <span className="application-body"><span className="application-dates">Опубликовано {r.publ}{r.demo ? " · Демонстрационная заявка" : ""}</span><span className="application-title"><h3>{r.t}</h3></span>{r.note && <span className="application-description">{r.note}</span>}<span className="application-meta"><span><Icon name="pin" size={14}/>{r.city}</span><span><Icon name="building" size={14}/>{r.type}</span><span><Icon name="clock" size={14}/>Срок: {r.days}</span></span><span className="application-sections">{r.secs.map(s => <span className="tag" key={s}>{r.stage} / {s}</span>)}</span><span className="application-footer"><b><Icon name="wallet" size={16}/>{user ? r.budget : budRange(r.budget)}</b><span><Icon name="comment" size={14}/>Отклики: {r.resp}</span></span></span>
+                </button>
               </article>
             ))}
           </div>
@@ -786,18 +744,10 @@ function NewApp() {
           </nav>
           <span className="spacer" />
         </>) : (<>
-        <nav className="nav">
+        <nav className="nav" aria-label="Разделы сайта">
           {NAVS.map(([k, l]) => <button key={k} className={scr === k ? "on" : ""} onClick={() => go(k)}>{l}</button>)}
+          {MORE.filter(([k]) => !user || !["msg","set"].includes(k)).map(([k,l]) => <button key={k} className={scr === k ? "on" : ""} onClick={() => go(k)}>{l}</button>)}
         </nav>
-        <div className="more">
-          <button className={"navbtn" + (MORE.some(m => m[0] === scr) ? " on" : "")} onClick={e => { e.stopPropagation(); setMenu(!menu); }}>Ещё ▾</button>
-          {menu && (
-            <div className="menu" onClick={e => e.stopPropagation()}>
-              {MORE.map(([k, l, n]) => <button key={k} onClick={() => go(k)}>{l}{n && <span>{n}</span>}</button>)}
-              {!isExecutor && <button className="menu__pro" onClick={goPro}>{user ? "Стать исполнителем" : "Сайт для исполнителей"}<span>{user ? "профиль" : "вход"}</span></button>}
-            </div>
-          )}
-        </div>
         <span className="spacer" />
         {!user && <div className="omni"><Search />Поиск по заявкам и нормативам<kbd>⌘K</kbd></div>}
         </>)}

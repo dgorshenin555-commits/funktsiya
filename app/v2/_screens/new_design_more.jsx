@@ -188,7 +188,7 @@ function Pricing() {
    регистрации (категории, разделы, стадии) — поэтому экран работает на
    реальных данных стора, а не на демо-строках, как остальной вариант Б. */
 function Settings() {
-  const { user, updateUser, logout } = useApp();
+  const { user, updateUser } = useApp();
   const [nextRole, setNextRole] = useState(null);
   const roles = [["customer", "Заказчик"], ["designer", "Исполнитель"], ["manufacturer", "Производитель"]];
 
@@ -259,7 +259,7 @@ function Settings() {
   return (
     <div className="scroll">
       <div className="wrap page">
-        <div className="two">
+        <div className="settings-layout">
           <div>
             <div className="page__h">
               <span className="lbl">Аккаунт</span>
@@ -281,8 +281,8 @@ function Settings() {
                   {REGIONS.map(r => <option key={r} value={r}>{r}</option>)}
                 </select>
               </div>
-              <div className="field"><label htmlFor="profile-sroNumber">Номер СРО</label><input id="profile-sroNumber" className="inp" value={sroNumber} onChange={e => setSroNumber(e.target.value)} /></div>
-              <div className="field"><label htmlFor="profile-description">О себе / опыт работы</label><textarea id="profile-description" className="inp" rows={4} value={description} onChange={e => setDescription(e.target.value)} /></div>
+              {isExecutor && <><div className="field"><label htmlFor="profile-sroNumber">Номер СРО</label><input id="profile-sroNumber" className="inp" value={sroNumber} onChange={e => setSroNumber(e.target.value)} /></div>
+              <div className="field"><label htmlFor="profile-description">О себе / опыт работы</label><textarea id="profile-description" className="inp" rows={4} value={description} onChange={e => setDescription(e.target.value)} /></div></>}
               <div className="row g12" style={{ flexWrap: "wrap" }}>
                 <button className="btn btn-ink" disabled={!name.trim()} onClick={saveProfile}>Сохранить</button>
                 {saved === "profile" && <span className="lbl">Изменения сохранены</span>}
@@ -326,11 +326,10 @@ function Settings() {
                           ))}
                         </div>
                       )}
-                      <div className="picks">
+                      <div className="picks settings-sections">
                         {list.map(sec => (
                           <button key={code + sec.number} type="button" title={sec.number + ". " + sec.name}
                             aria-pressed={secs.includes(sec.code || sec.number)} className={"pick" + (secs.includes(sec.code || sec.number) ? " on" : "")}
-                            style={sec.parent ? { marginLeft: 14 } : undefined}
                             onClick={() => toggleSection(sec.code || sec.number)}>
                             {sec.code || sec.number} · {sec.name}
                           </button>
@@ -348,12 +347,7 @@ function Settings() {
             )}
 
           </div>
-          <div className="box" style={{ display: "grid", gap: 12 }}>
-            <span className="lbl">Аккаунт</span>
-            <h3 style={{ margin: 0 }}>Вы вошли как {user.email}</h3>
-            <p>Выход не удаляет данные — заявки и отклики останутся на месте.</p>
-            <button className="btn btn-line" onClick={logout}>Выйти</button>
-          </div>
+
         </div>
       </div>
       {nextRole && <div className="wh-modal-backdrop" onKeyDown={e => { if (e.key === "Escape") setNextRole(null); if (e.key === "Tab") { const buttons = [...e.currentTarget.querySelectorAll("button")]; if (e.shiftKey && document.activeElement === buttons[0]) {e.preventDefault();buttons.at(-1).focus();} else if (!e.shiftKey && document.activeElement === buttons.at(-1)) {e.preventDefault();buttons[0].focus();} } }}><section className="box wh-role-dialog" role="dialog" aria-modal="true" aria-labelledby="role-confirm-title"><h2 id="role-confirm-title">Сменить роль на «{roles.find(([role]) => role === nextRole)?.[1]}»?</h2><p>Изменятся меню и доступные действия. Проекты, отклики, файлы и специализации сохранятся в вашем аккаунте.</p><p>Несохранённые изменения профиля будут сброшены. Сначала сохраните их или продолжите смену роли.</p><div className="wh-actions"><button className="btn btn-line" autoFocus onClick={() => setNextRole(null)}>Отмена</button><button className="btn btn-acid" onClick={() => {updateUser({role:nextRole});setNextRole(null);setSaved("");}}>Подтвердить смену роли</button></div></section></div>}

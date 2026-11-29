@@ -42,7 +42,7 @@ test('customer projects show only owned real projects, including archive', () =>
   const { CustomerProjects } = screen('app/v2/_screens/workspace-hub.jsx', owner, orders);
   assert.equal(typeof CustomerProjects, 'function', 'Separate customer project list is available');
   const html = renderToStaticMarkup(React.createElement(CustomerProjects, { user: owner, go() {}, openLive() {} }));
-  assert.match(html, /Мои проекты/);
+  assert.match(html, /Список проектов/);
   assert.match(html, /Разместить заявку/);
   assert.match(html, /Магазин/);
   assert.match(html, /Мой архив/);
@@ -95,6 +95,32 @@ test('a mere responder cannot read team messages, results, approvals or working 
 });
 
 // === A project's stored title and description stay distinct; identity is shown to other roles ===
+test('6.docx: overview has no duplicated work lists or identity banner', () => {
+  for (const user of [owner, {id:'executor',role:'designer',name:'Исполнитель'}]) {
+    const {WorkspaceHub}=screen('app/v2/_screens/workspace-hub.jsx',user,[order]);
+    const html=renderToStaticMarkup(React.createElement(WorkspaceHub,{user,go(){},openLive(){}}));
+    assert.doesNotMatch(html,/wh-stats|Рабочий стол|Разделы на проверке|<h1>Заказчик теста/);
+  }
+});
+
+test('manufacturer overview does not offer customer project creation', () => {
+  const user={id:'maker',role:'manufacturer'};
+  const {WorkspaceHub}=screen('app/v2/_screens/workspace-hub.jsx',user,[]);
+  const html=renderToStaticMarkup(React.createElement(WorkspaceHub,{user,go(){},openLive(){}}));
+  assert.doesNotMatch(html,/Разместить заявку/);
+});
+
+test('6.docx: executor sees own participation tab and compact application conditions', () => {
+  const {LiveOrder}=screen('app/v2/_screens/live_order.jsx',{id:'executor',role:'designer'},[order]);
+  const html=renderToStaticMarkup(React.createElement(LiveOrder,{orderId:order.id,go(){}}));
+  assert.doesNotMatch(html,/>Исполнители<|Контактное лицо|Перейти к переписке|Отклики · 0/);
+  assert.match(html,/aria-label="Участие в проекте"/);
+  assert.equal((html.match(/role="tab"/g) || []).length, 5);
+  assert.doesNotMatch(html,/<dt>Отклики<\/dt>/);
+  assert.match(html,/РД \/ АР/);
+  assert.match(html,/inputMode="numeric"/i);
+});
+
 test('owner detail labels project fields and hides own customer name', () => {
   const { LiveOrder } = screen('app/v2/_screens/live_order.jsx', owner, [order]);
   const html = renderToStaticMarkup(React.createElement(LiveOrder, { orderId: order.id, go() {} }));
@@ -154,7 +180,7 @@ test('messages render as own and incoming bubbles with real authors and timestam
   assert.match(html, /Архивный автор/);
   assert.match(html, /<time/);
   assert.match(html, /24\.11\.2026/);
-  assert.match(html, /Перейти к переписке/);
+  assert.match(html, /Коммуникации/);
   assert.doesNotMatch(html, />Обсудить</);
 });
 

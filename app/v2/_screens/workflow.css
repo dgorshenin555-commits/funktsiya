@@ -23,6 +23,8 @@
 .wf-cover img{display:block;width:100%;height:100%;object-fit:cover}
 .wf-cover figcaption{position:absolute;left:16px;bottom:14px;max-width:calc(100% - 32px);font-size:12px;line-height:1.4;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:99px;padding:7px 12px}
 
+/* === 6.docx: aligned editor rows and smaller form controls. === */
+.wf-editor{scroll-margin-top:16px}.wf-editor .wf-formgrid{align-items:start;gap:12px}.wf-editor .wf-formgrid .wf-field{grid-template-rows:auto 44px}.wf .wf-editor .wf-formgrid input,.wf .wf-editor .wf-formgrid select,.wf .wf-editor .wf-formgrid textarea{height:44px;min-height:44px;padding:9px 12px}.wf-editor .wf-field>span{font-size:12px}.wf-editor>p{font-size:12px;line-height:1.5;margin:8px 0 14px}.wf-editor>.wf-field{margin-top:12px}
 /* === Tabs and two columns preserve the old page's block placement === */
 .wf-tabs{display:flex;flex-wrap:wrap;gap:2px;border-bottom:1px solid var(--line);padding-bottom:5px}
 .wf-tabs button{border:0;border-radius:0;background:transparent;color:var(--ink-2);padding:12px 13px;border-bottom:2px solid transparent;font-size:14px}

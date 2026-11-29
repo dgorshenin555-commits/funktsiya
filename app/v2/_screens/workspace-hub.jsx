@@ -78,7 +78,7 @@ export function CustomerProjects({ user, go, openLive, flash, onFlashOff }) {
   if (!user) return <SignIn />;
   const owned = data.orders.filter(o => !o.demo && o.customerId === user.id);
   return <div className="scroll"><main className="wrap page wh">
-    <div className="page__h"><span className="lbl">Рабочий стол заказчика</span><h1>Мои проекты</h1><p>Ваши проекты, отклики исполнителей, файлы и результаты работ.</p><div className="wh-actions"><button className="btn btn-acid" onClick={() => go("new")}>Разместить заявку</button></div></div>
+    <div className="wh-actions"><button className="btn btn-acid" onClick={() => go("new")}>Разместить заявку</button></div>
     {flash && <div className="box" role="status"><p>Проект «{flash}» опубликован.</p><button className="btn btn-line" onClick={onFlashOff}>Закрыть сообщение</button></div>}
     {/* Rich cards use this customer's live projects and response counts; no public search. */}
     <section aria-label="Список проектов" className="wh-projects"><h2>Список проектов <span className="lbl">{owned.length}</span></h2>{!owned.length && <div className="box"><p>У вас пока нет проектов. Создайте первый проект, чтобы подобрать исполнителей.</p></div>}{owned.map(o => {
@@ -96,14 +96,10 @@ export function WorkspaceHub({ user, go, openLive }) {
   if (!user) return <SignIn />;
   const real = data.orders.filter(o => !o.demo);
   const owned = real.filter(o => o.customerId === user.id);
-  const memberOrders = status => real.filter(o => data.members.some(m => m.orderId === o.id && m.userId === user.id && m.status === status));
-  const responded = real.filter(o => data.responses.some(r => r.orderId === o.id && r.designerId === user.id));
-  const active = real.filter(o => o.status !== "completed" && !o.archived && (o.assignedDesignerId === user.id || data.members.some(m => m.orderId === o.id && m.userId === user.id && m.status === "active")));
   const specs = specializations(user);
   const recommended = real.filter(o => o.status === "published" && !o.paused && !o.archived && !belongsToActor(data, o, user) &&
     matchesOrderProfile(o, user));
   const ownedIds = new Set(owned.map(o => o.id));
-  const responses = data.responses.filter(r => ownedIds.has(r.orderId));
   // Одна последняя версия на раздел: исторические сдачи не завышают счётчик проверки.
   const latest = new Map();
   data.submissions.filter(s => ownedIds.has(s.orderId)).forEach(s => {
@@ -112,14 +108,8 @@ export function WorkspaceHub({ user, go, openLive }) {
   });
   const reviewOrders = owned.filter(o => [...latest.values()].some(s => s.orderId === o.id && s.status === "submitted"));
   const isExec = executor(user);
-  const counters = isExec ? [["Активные", active.length], ["Приглашения", memberOrders("invited").length], ["Мои отклики", responded.length]] : [["Мои проекты", owned.length], ["Отклики", responses.length], ["Разделы на проверке", [...latest.values()].filter(s => s.status === "submitted").length]];
   return <div className="scroll"><div className="wrap page wh">
-    <div className="page__h"><span className="lbl">{isExec ? "Рабочий стол исполнителя" : "Рабочий стол заказчика"}</span><h1>{user.name}</h1>
-      <div className="wh-actions">{user.role === "customer" && <button className="btn btn-acid" onClick={() => go("new")}>Разместить заявку</button>}{isExec && <button className="btn btn-line" onClick={() => go("reqs")}>Все заявки</button>}</div>
-    </div>
-    {isExec && <section className="wh-recommended"><OrderList title="Подходящие заявки" orders={recommended} openLive={openLive} />{!specs.some(s => s.sections.length) && <p>Уточните разделы в <button className="wh-name" onClick={() => go("set")}>своём профиле</button>, чтобы получать точную подборку.</p>}</section>}
-    <div className="wh-stats">{counters.map(([label, value]) => <div className="box" key={label}><b>{value}</b><span>{label}</span></div>)}</div>
-    <div className="wh-grid">{isExec ? <><OrderList title="Активные работы" orders={active} openLive={openLive} /><OrderList title="Приглашения" orders={memberOrders("invited")} openLive={openLive} /><OrderList title="Мои отклики" orders={responded} openLive={openLive} /></> : <><OrderList title="Мои проекты" orders={owned} openLive={openLive} projects /><OrderList title="Разделы на проверке" orders={reviewOrders} openLive={openLive} projects /><OrderList projects title="Проекты с откликами" orders={owned.filter(o => responses.some(r => r.orderId === o.id))} openLive={openLive} /></>}</div>
+    {isExec ? <section className="wh-recommended"><OrderList title="Подходящие заявки" orders={recommended} openLive={openLive} />{!specs.some(s => s.sections.length) && <p>Уточните разделы в <button className="wh-name" onClick={() => go("set")}>своём профиле</button>, чтобы получать точную подборку.</p>}<button className="btn btn-line" onClick={() => go("reqs")}>Все заявки</button></section> : <>{user.role === "customer" && <div className="wh-actions"><button className="btn btn-acid" onClick={() => go("new")}>Разместить заявку</button></div>}<OrderList title="Результаты, ожидающие приёмки" orders={reviewOrders} openLive={openLive} projects empty="Нет результатов, ожидающих приёмки" /></>}
   </div></div>;
 }
 
