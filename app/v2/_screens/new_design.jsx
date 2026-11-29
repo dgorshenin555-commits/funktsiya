@@ -10,9 +10,10 @@ import { authUrl } from "./links";
 import { IMG } from "../_assets";
 import { useApp } from "@/lib/store";
 import { useWorkspace } from "@/lib/workspace-context";
-import { WorkspaceHub, WorkspaceCatalog, WorkspaceProfile, WorkspaceMessages, WorkspaceGate, belongsToActor } from "./workspace-hub";
+import { WorkspaceHub, WorkspaceCatalog, WorkspaceProfile, WorkspaceMessages, WorkspaceGate, WorkspaceTabs, WorkspaceActivity, CustomerProjects, belongsToActor } from "./workspace-hub";
 import { OBJECT_TYPE_LABELS, STAGE_LABELS } from "@/lib/constants";
 import { DIRECTIONS } from "@/lib/directions";
+import { matchesOrderProfile } from "@/lib/order-matching";
 const { useState, useEffect } = React;
 
 /* Заявка общего хранилища → карточка списка Б. Поле live отличает настоящие
@@ -28,6 +29,7 @@ const fmtPubl = iso => {
   return d.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric" });
 };
 const orderToCard = (o, uid) => ({
+  source: o,
   id: o.id, live: true, demo: !!o.demo, mine: !!uid && o.customerId === uid,
   t: o.title, city: o.region || "Регион не указан",
   type: OBJECT_TYPE_LABELS[o.objectType] || o.objectType,
@@ -68,7 +70,7 @@ const Init = ({ n, bg = "#E8E5DD", c = "#14161A", size = 30 }) => (
 
 /* ---------------- data ---------------- */
 const CAPS = [
-  { n: "01", t: "Заявка вместо тендера", c: "var(--acid)", d: "Описание своими словами, разделы подскажет платформа. Публикация бесплатна, отклики приходят только от организаций с действующим СРО.", cta: "Создать заявку", go: "new" },
+  { n: "01", t: "Заявка вместо тендера", c: "var(--acid)", d: "Описание своими словами, разделы подскажет платформа. Публикация бесплатна, отклики приходят только от организаций с действующим СРО.", cta: "Разместить заявку", go: "new" },
   { n: "02", t: "Сравнение откликов", c: "var(--signal)", d: "Цена, срок, состав работ и субподряд — в одной таблице. Видно, что именно входит в предложение, а что вынесено за скобки.", cta: "Открыть сравнение", go: "detail" },
   { n: "03", t: "Проверенные исполнители", c: "var(--moss)", d: "Платформа сверяет ИНН и выписку ЕГРЮЛ, членство в СРО по реестру НОПРИЗ и полис страхования — без сбора справок вручную.", cta: "Каталог исполнителей", go: "pick" },
   { n: "04", t: "Подбор решений", c: "var(--plum)", d: "По разделу проекта платформа предлагает оборудование и материалы из каталога производителей, включая аналоги под замену.", cta: "Подобрать решение", go: "ai" },
@@ -377,7 +379,7 @@ function Home({ go, goPro, goCli, regCli, regPro, user, canOrder }) {
                       создать заявку, исполнителю — перейти к заявкам. */}
                   <button className={"btn btn-lg " + (g.k === "cli" ? "btn-ink" : "btn-acid")}
                     onClick={g.k === "cli" ? goCli : goPro}>
-                    {user ? (g.k === "cli" ? (canOrder ? "Создать заявку" : "К заявкам") : "К заявкам") : g.cta} <Arr />
+                    {user ? (g.k === "cli" ? (canOrder ? "Разместить заявку" : "К заявкам") : "К заявкам") : g.cta} <Arr />
                   </button>
                   <button className="gate__sec" onClick={() => g.k === "cli" ? go(g.secGo) : go("reqs")}>{g.sec} <Arr s={13} /></button>
                 </div>
@@ -478,7 +480,7 @@ function Home({ go, goPro, goCli, regCli, regPro, user, canOrder }) {
               <h2>Первая заявка — пять минут</h2>
               <p>Не знаете, какие разделы нужны — подскажем по типу объекта. Описание можно оставить своими словами.</p>
             </div>
-            <button className="btn btn-ink" onClick={() => go("new")}>Создать заявку <Arr /></button>
+            <button className="btn btn-ink" onClick={() => go("new")}>Разместить заявку <Arr /></button>
           </div>
         </section>
 
@@ -493,9 +495,9 @@ function Home({ go, goPro, goCli, regCli, regPro, user, canOrder }) {
 
 /* ---------------- заявки ---------------- */
 function Reqs({ go, pubs = [], curPublished, flash, onFlashOff, openMine, openLive, goCli, regPro, regCli, user, isExecutor, canOrder }) {
-  const [tab, setTab] = useState(pubs.some(r => r.mine) ? "Мои" : "Все");
-  /* Ничего не отмечено по умолчанию: предвыбранная галочка выглядела как поломка —
-     список ей не соответствовал. */
+  const [tab, setTab] = useState(!isExecutor && pubs.some(r => r.mine) ? "Мои" : "Все");
+  /* === Фильтр профиля включён при входе исполнителя; личные работы доступны всегда. === */
+  const [profileOnly, setProfileOnly] = useState(!!isExecutor);
   const [on, setOn] = useState([]);
   const [q, setQ] = useState("");
   const toggle = v => setOn(p => p.includes(v) ? p.filter(x => x !== v) : [...p, v]);
@@ -507,6 +509,7 @@ function Reqs({ go, pubs = [], curPublished, flash, onFlashOff, openMine, openLi
   /* «Мои» содержит только рабочие заявки. Старая витрина изолирована от seed базы. */
   const list = all
     .filter(r => ["Все", "Демо-витрина"].includes(tab) ? true : tab === "Мои" ? (!!user && r.mine && !r.demo) : r.resp > 2)
+    .filter(r => !isExecutor || !profileOnly || ["Мои", "Демо-витрина"].includes(tab) || (r.source && matchesOrderProfile(r.source, user)))
     .filter(r => groups.every(({ val, opts }) => {
       const active = opts.map(([v]) => v).filter(v => on.includes(v));
       return active.length === 0 || val(r).some(v => active.includes(v));
@@ -519,14 +522,14 @@ function Reqs({ go, pubs = [], curPublished, flash, onFlashOff, openMine, openLi
         <div className="rhead">
           <div className="rhead__l">
             <span className="lbl">{isExecutor ? "Заявки для отклика" : "Заявки заказчиков"}</span>
-            <h1>Проектирование<br />и экспертиза</h1>
+            <h1>Заявки по всем<br />направлениям работ</h1>
             <p>Задание, бюджет и срок указаны до отклика. Переписка, файлы и оплата по этапам — внутри сделки.</p>
             <div className="row g8" style={{ flexWrap: "wrap" }}>
-              {canOrder && <button className="btn btn-acid btn-sm" onClick={() => goCli ? goCli() : go("new")}>Новая заявка</button>}
+              {canOrder && <button className="btn btn-acid btn-sm" onClick={() => goCli ? goCli() : go("new")}>Разместить заявку</button>}
             </div>
           </div>
           <div className="rhead__r">
-            {[["Проектирование", "АР, КЖ, ОВ, ВК, ЭОМ"], ["Экспертиза", "Замечания по нормативам"], ["Обследование", "Выезд и обмеры"]].map(([t, d]) => (
+            {DIRECTIONS.map(({ name: t, hint: d }) => (
               <div className="rhead__row" key={t}><b>{t}</b><span>{d}</span></div>
             ))}
           </div>
@@ -552,6 +555,7 @@ function Reqs({ go, pubs = [], curPublished, flash, onFlashOff, openMine, openLi
       </div>}
       <div className="wrap reqs">
         <aside className="rail">
+          {isExecutor && <div className="rail__g"><label><input type="checkbox" checked={profileOnly} onChange={e => setProfileOnly(e.target.checked)} /> Мои направления и разделы</label><p className="lbl">{["Мои", "Демо-витрина"].includes(tab) ? "На этой вкладке фильтр профиля не применяется." : profileOnly ? "Совпадения по направлению, типу объекта и разделам профиля." : "Показаны заявки по всем направлениям и разделам."}</p><button className="btn btn-line btn-sm" onClick={() => go("set")}>Настроить профиль</button></div>}
           <div className="rail__g">
             <span className="lbl">Поиск</span>
             <input className="inp" style={{ height: 42, fontSize: 14 }} placeholder="Раздел, город, объект"
@@ -565,7 +569,7 @@ function Reqs({ go, pubs = [], curPublished, flash, onFlashOff, openMine, openLi
               ))}
             </div>
           ))}
-          <button className="btn btn-line btn-sm" onClick={() => { setOn([]); setQ(""); }}>Сбросить фильтры</button>
+          <button className="btn btn-line btn-sm" onClick={() => { setOn([]); setQ(""); setProfileOnly(false); }}>Сбросить фильтры</button>
         </aside>
 
         <main>
@@ -576,7 +580,7 @@ function Reqs({ go, pubs = [], curPublished, flash, onFlashOff, openMine, openLi
             <div>
               <span className="lbl">{user ? "Открытые заявки" : "Открытые заявки · упрощённый вид"}</span>
               <h2 style={{ marginTop: 8 }}>
-                {!user ? "Что публикуют заказчики" : isExecutor ? "Подбор по вашим разделам" : "Заявки на площадке"}
+                {!user ? "Что публикуют заказчики" : isExecutor && profileOnly && !["Мои", "Демо-витрина"].includes(tab) ? "Подбор по вашим разделам" : "Заявки на площадке"}
               </h2>
             </div>
             <div className="row g12">
@@ -587,6 +591,7 @@ function Reqs({ go, pubs = [], curPublished, flash, onFlashOff, openMine, openLi
           {/* Настоящие заявки (r.live) открываются в LiveOrder на реальных данных;
               демо-витрина ведёт на демо-экраны как раньше. */}
           <div style={{ display: "grid", gap: 14 }}>
+            {!list.length && <div className="box" role="status"><h3>По выбранным фильтрам заявок нет</h3>{isExecutor && profileOnly && !["Мои", "Демо-витрина"].includes(tab) && <p>Подбор учитывает выбранные в профиле направления и разделы. Заполните профиль или отключите фильтр, чтобы посмотреть все заявки.</p>}<button className="btn btn-line btn-sm" onClick={() => {setProfileOnly(false);setOn([]);setQ("");setTab("Все");}}>Показать все заявки</button></div>}
             {list.map(r => (
               <article className="card rcard rcard--guest" key={r.id} onClick={() => r.live ? (openLive && openLive(r.id)) : go(r.kind === "Экспертиза" ? "exp" : "detail")}>
                 <div className="rcard__top">
@@ -645,9 +650,9 @@ function NewApp() {
 
   /* Кто смотрит: гость видит витрину целиком, вошедший — интерфейс своей роли.
      Исполнитель определяется по категориям (модель в.18), legacy-роли — по role. */
-  const cats = user?.executorCategories ?? [];
-  const isExecutor = !!user && (cats.length > 0 || user.role === "designer" || user.role === "expert");
+  const isExecutor = !!user && (user.role === "designer" || user.role === "expert");
   const isMaker = user?.role === "manufacturer";
+  const isCustomer = user?.role === "customer";
   const canOrder = !user || user.role === "customer";
 
   /* Вход и регистрация — на своей странице варианта Б: аккаунт общий
@@ -664,7 +669,33 @@ function NewApp() {
   const [flash, setFlash] = useState(null);
   const [cur, setCur] = useState(null);
   const [profileId, setProfileId] = useState(null);
-  const go = k => { setMenu(false); setLmenu(false); setScr(k); };
+  const [catalogSection, setCatalogSection] = useState("");
+  /* === Переходы /v2: Back возвращает к предыдущему экрану, роли проверяются и здесь. === */
+  const executorBlocked = ["pick", "prof", "solo", "cat", "exp", "price", "ai"];
+  const allowedScreen = key => isExecutor && executorBlocked.includes(key) ? "home" : key;
+  const go = (key, selection = {}) => {
+    const k = allowedScreen(key);
+    setMenu(false); setLmenu(false);
+    if (k === "pick") setCatalogSection(selection.section || "");
+    if (k === "live") setLiveId(selection.orderId);
+    if (k === "profile") setProfileId(selection.userId);
+    window.history.pushState({ ...window.history.state, fnScreen: { key:k, selection, userId:user?.id } }, "", window.location.href);
+    setScr(k);
+  };
+  useEffect(() => {
+    const restore = event => {
+      const route = event.state?.fnScreen;
+      setScr(route?.userId === user?.id ? allowedScreen(route.key) : "home");
+      if (route?.selection?.orderId) setLiveId(route.selection.orderId);
+      if (route?.selection?.userId) setProfileId(route.selection.userId);
+      setCatalogSection(route?.selection?.section || "");
+      setMenu(false);setLmenu(false);
+    };
+    if (!window.history.state?.fnScreen) window.history.replaceState({...window.history.state,fnScreen:{key:"home",userId:user?.id}},"",window.location.href);
+    window.addEventListener("popstate",restore);
+    return () => window.removeEventListener("popstate",restore);
+  }, [user?.id,user?.role]);
+  useEffect(() => { if (isExecutor && executorBlocked.includes(scr)) setScr("home"); }, [isExecutor,scr]);
   /* === Рабочие карточки: IndexedDB; участие включает приглашения и отклики. === */
   const liveCards = orders
     .filter(o => o.status === "published" || belongsToActor(data, o, user))
@@ -672,28 +703,28 @@ function NewApp() {
       resp: responses.filter(r => r.orderId === o.id).length,
       mine: !o.demo && belongsToActor(data, o, user),
     }));
-  const publish = req => { setFlash(req.t); setCur(req); setScr("reqs"); };
+  const publish = req => { setFlash(req.t); setCur(req); go("reqs"); };
   const openMine = req => { if (req) openLive(req.id); };
   /* Деталь настоящей заявки (LiveOrder) — по id из хранилища. */
   const [liveId, setLiveId] = useState(null);
   const openLive = id => {
-    setLiveId(id); setScr("live");
+    go("live",{orderId:id});
   };
-  const openProfile = id => { setProfileId(id); go("profile"); };
+  const openProfile = id => { if (id === user?.id) go("set"); else if (!isExecutor && !isMaker) go("profile",{userId:id}); };
   /* === Вход через общий аккаунт; старые адреса кабинетов ведут в workspace. === */
   const toAuth = (mode, role) => { setMenu(false); setLmenu(false); window.location.href = authUrl(mode, role); };
-  const goCli = () => { setMenu(false); if (!user) return toAuth("register", "customer"); setScr("new"); };
+  const goCli = () => { setMenu(false); if (!user) return toAuth("register", "customer"); go(isCustomer ? "new" : "set"); };
   const regCli = () => toAuth("register", "customer");
   const regPro = () => toAuth("register", "executor");
-  const goPro = () => { setMenu(false); if (!user) return toAuth("register", "executor"); setScr(isExecutor ? "reqs" : "home"); };
+  const goPro = () => { setMenu(false); if (!user) return toAuth("register", "executor"); go(isExecutor ? "home" : "set"); };
   /* Каталог исполнителей нужен заказчику; самому исполнителю и производителю —
      нет (замечание Дениса от 20.08). «Производители» оставлены всем по решению
      заказчика от 20.08 (вопрос 21). */
   const NAVS = [
     ["home", "Главная"],
-    ...(isMaker ? [] : [["reqs", "Заявки"]]),
+    ...(isMaker ? [] : [["reqs", isCustomer ? "Проекты" : "Заявки"]]),
     ...(isExecutor || isMaker ? [] : [["pick", "Исполнители"]]),
-    ["cat", "Производители"],
+    ...(isExecutor ? [] : [["cat", "Производители"]]),
   ];
   /* Главная-концепт (выгрузка v3): гостю шапка с якорями по главной и кнопкой
      «Кабинет» вместо навигации, поиска и меню. Вошедшему шапка прежняя —
@@ -711,7 +742,7 @@ function NewApp() {
       if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 84, behavior: "smooth" });
     }, scr !== "home" ? 60 : 0);
   };
-  const MORE = [["exp", "Экспертиза", ""], ["norm", "Нормативы", ""], ["msg", "Сообщения", ""], ["an", "Аналитика рынка", ""], ["price", "Тарифы", ""], ["set", "Настройки", ""]];
+  const MORE = [...(isExecutor ? [] : [["exp", "Экспертиза", ""]]), ["norm", "Нормативы", ""], ["msg", "Сообщения", ""], ["an", "Аналитика рынка", ""], ...(isExecutor ? [] : [["price", "Тарифы", ""]]), ["set", "Настройки", ""]];
   const SCR = {
     home: () => user
       ? <WorkspaceHub user={user} go={go} openLive={openLive} />
@@ -721,13 +752,18 @@ function NewApp() {
     creg: () => <WorkspaceHub user={user} go={go} openLive={openLive} />,
     cint: () => <WorkspaceHub user={user} go={go} openLive={openLive} />,
     cwork: () => <WorkspaceHub user={user} go={go} openLive={openLive} />,
-    cprof: () => <WorkspaceProfile userId={user?.id} go={go} />,
-    profile: () => <WorkspaceProfile userId={profileId} go={go} />,
-    reqs: () => <Reqs go={go} pubs={liveCards} curPublished={cur} flash={flash} onFlashOff={() => setFlash(null)} openMine={openMine} openLive={openLive} goCli={goCli} regPro={regPro} regCli={regCli} user={user} isExecutor={isExecutor} canOrder={canOrder} />,
+    cprof: () => <SCREENS.Settings />,
+    profile: () => profileId === user?.id ? <SCREENS.Settings /> : <WorkspaceProfile userId={profileId} go={go} />,
+    myresponses: () => <WorkspaceActivity user={user} view="responses" openLive={openLive} />,
+    work: () => <WorkspaceActivity user={user} view="work" openLive={openLive} />,
+    notifications: () => <WorkspaceActivity user={user} view="notifications" openLive={openLive} />,
+    reqs: () => isCustomer
+      ? <CustomerProjects user={user} go={go} openLive={openLive} flash={flash} onFlashOff={() => setFlash(null)} />
+      : <Reqs go={go} pubs={liveCards} curPublished={cur} flash={flash} onFlashOff={() => setFlash(null)} openMine={openMine} openLive={openLive} goCli={goCli} regPro={regPro} regCli={regCli} user={user} isExecutor={isExecutor} canOrder={canOrder} />,
     live: () => <SCREENS.LiveOrder go={go} orderId={liveId} />,
     track: () => <SCREENS.ReqTrack go={go} req={cur} />,
     detail: () => <SCREENS.OrderDetail go={go} />, order: () => <SCREENS.OrderCard go={go} />, prof: () => <SCREENS.ProProfile go={go} />,
-    pick: () => <WorkspaceCatalog user={user} go={go} openProfile={openProfile} DemoPick={SCREENS.Pick} />, solo: () => <SCREENS.SoloProfile go={go} />, cat: () => <SCREENS.Cat />,
+    pick: () => <WorkspaceCatalog key={catalogSection} initialSection={catalogSection} user={user} go={go} openProfile={openProfile} DemoPick={SCREENS.Pick} />, solo: () => <SCREENS.SoloProfile go={go} />, cat: () => <SCREENS.Cat />,
     new: () => <SCREENS.OrderNew go={go} onPublish={publish} />, exp: () => <SCREENS.Expertise go={go} />,
     norm: () => <SCREENS.Standards />, msg: () => <WorkspaceMessages user={user} openLive={openLive} />, an: () => <SCREENS.Analytics />,
     price: () => <SCREENS.Pricing />, set: () => <SCREENS.Settings />,
@@ -735,7 +771,7 @@ function NewApp() {
     pro: () => <WorkspaceHub user={user} go={go} openLive={openLive} />,
     prowork: () => <WorkspaceHub user={user} go={go} openLive={openLive} />,
     pwork: () => <WorkspaceHub user={user} go={go} openLive={openLive} />,
-    pprof: () => <WorkspaceProfile userId={user?.id} go={go} />,
+    pprof: () => <SCREENS.Settings />,
   };
   /* === Загрузка базы: ошибка IndexedDB не маскируется пустым кабинетом. === */
   const needsWorkspace = user || ["reqs", "pick", "profile", "msg", "live", "cwork", "pwork", "cprof", "pprof", "pro", "prowork", "creg", "cint"].includes(scr);
@@ -758,12 +794,12 @@ function NewApp() {
           {menu && (
             <div className="menu" onClick={e => e.stopPropagation()}>
               {MORE.map(([k, l, n]) => <button key={k} onClick={() => go(k)}>{l}{n && <span>{n}</span>}</button>)}
-              <button className="menu__pro" onClick={goPro}>Сайт для исполнителей<span>вход</span></button>
+              {!isExecutor && <button className="menu__pro" onClick={goPro}>{user ? "Стать исполнителем" : "Сайт для исполнителей"}<span>{user ? "профиль" : "вход"}</span></button>}
             </div>
           )}
         </div>
         <span className="spacer" />
-        <div className="omni"><Search />Поиск по заявкам и нормативам<kbd>⌘K</kbd></div>
+        {!user && <div className="omni"><Search />Поиск по заявкам и нормативам<kbd>⌘K</kbd></div>}
         </>)}
         {/* Шапка показывает реальное состояние входа. Фото из демо-выгрузки убрано:
             гость выглядел как чужой залогиненный профиль (замечание Дениса-2). */}
@@ -800,6 +836,7 @@ function NewApp() {
         )}
 
       </header>
+      {user && ["home","reqs","msg","set","profile","cprof","pprof","myresponses","work","notifications"].includes(scr) && <WorkspaceTabs user={user} active={["profile","cprof","pprof"].includes(scr) ? "set" : scr} go={go} />}
       {needsWorkspace && !ready ? <WorkspaceGate ready={ready} error={error} /> : <>{needsWorkspace && error && <div className="wrap wh-error" role="alert">{error.message || String(error)} <button className="btn btn-line btn-sm" onClick={() => window.location.reload()}>Повторить загрузку</button></div>}{(SCR[scr] || SCR.home)()}</>}
     </div>
   );

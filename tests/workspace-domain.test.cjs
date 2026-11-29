@@ -11,6 +11,27 @@ const users=[customer,first,second,outsiders];
 function send(d,u,c){return applyCommand(d,u,c,users);}
 function project(scale='team') {return send(emptyWorkspace(),customer,{type:'createOrder',order:{id:'o',title:'Проект',description:'Задание',objectType:'commercial',region:'',direction:'pd',stage:'PD',scale,sections:['АР','КР'],status:'published'}});}
 function active(){let d=project();d=send(d,first,{type:'respond',orderId:'o',message:'Могу',sections:['АР']});const r=d.responses[0];d=send(d,customer,{type:'assignResponse',responseId:r.id,sections:['АР']});d=send(d,first,{type:'acceptInvite',memberId:d.members[0].id});return d;}
+
+// === 4.docx: candidates do not receive team access; chat has actual recipients ===
+test('список кандидатов проекта меняет только владелец, без назначения и доступа',()=>{
+  const original=project();
+  let d=send(original,customer,{type:'toggleCandidate',orderId:'o',userId:first.id});
+  assert.deepEqual(d.orders[0].candidateIds,[first.id]);
+  assert.equal(d.members.length,0);
+  assert.equal(original.orders[0].candidateIds,undefined);
+  assert.throws(()=>send(d,first,{type:'toggleCandidate',orderId:'o',userId:second.id}));
+  assert.throws(()=>send(d,customer,{type:'toggleCandidate',orderId:'o',userId:outsiders.id}));
+  assert.deepEqual(send(d,customer,{type:'toggleCandidate',orderId:'o',userId:first.id}).orders[0].candidateIds,[]);
+});
+test('общий чат доступен команде, а отклик и список кандидатов не дают доступа',()=>{
+  assert.throws(()=>send(project(),customer,{type:'message',orderId:'o',text:'Некому читать'}),/участник/);
+  let d=send(active(),second,{type:'respond',orderId:'o',message:'Предложение',sections:['КР']});
+  assert.throws(()=>send(d,second,{type:'message',orderId:'o',text:'Не в команде'}),/команд/);
+  d=send(d,first,{type:'message',orderId:'o',text:'Привет команде'});
+  assert.equal(d.messages[0].text,'Привет команде');
+  d=send(d,customer,{type:'removeMember',memberId:d.members[0].id,reason:'Выход'});
+  assert.throws(()=>send(d,first,{type:'message',orderId:'o',text:'Уже вышел'}),/команд/);
+});
 test('не-заказчик не создаёт заявку',()=>assert.throws(()=>send(emptyWorkspace(),first,{type:'createOrder',order:{}})));
 test('все категории исполнителей могут откликаться',()=>assert.equal(send(project(),first,{type:'respond',orderId:'o',message:'Расчётчик',sections:['АР']}).responses.length,1));
 test('двойной отклик блокируется',()=>{let d=send(project(),first,{type:'respond',orderId:'o',message:'Да',sections:['АР']});assert.throws(()=>send(d,first,{type:'respond',orderId:'o',message:'Да',sections:['АР']}));});

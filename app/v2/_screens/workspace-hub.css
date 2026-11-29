@@ -19,6 +19,14 @@
 .wh input.inp, .wh select.inp { width: 100%; min-width: 0; margin-top: 7px; box-sizing: border-box; }
 .wh fieldset { border: 1px solid var(--line); margin-top: 16px; min-width: 0; }
 .wh-name { border: 0; padding: 0; font: inherit; color: inherit; text-align: left; background: transparent; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
+/* === Кабинет 4.docx: постоянные вкладки, заметная подборка, подтверждение роли. === */
+.nd .wh-cabinet-tabs{display:flex;flex-shrink:0;width:100%;min-width:0;gap:6px;overflow-x:auto;border-bottom:1px solid var(--line);padding-top:14px;padding-bottom:0;scrollbar-width:thin}
+.wh-cabinet-tabs button{flex:0 0 auto;border:0;border-bottom:3px solid transparent;background:transparent;padding:13px 16px;color:var(--ink-2);font:inherit;cursor:pointer;white-space:nowrap}
+.wh-cabinet-tabs button.on{border-color:var(--acid);color:var(--ink);font-weight:600}.wh-cabinet-tabs button:focus-visible{outline:2px solid var(--ink);outline-offset:-3px}
+.wh-recommended{margin:24px 0 30px}.wh-recommended>.box{border-top:4px solid var(--acid)}.wh-event{padding:16px 0;border-bottom:1px solid var(--line)}
+.wh-modal-backdrop{position:fixed;inset:0;background:#0006;display:grid;place-items:center;padding:20px;z-index:1000}.wh-role-dialog{width:min(520px,100%);max-height:90vh;overflow:auto;box-shadow:0 20px 80px #0004}.wh-role-dialog h2{font-size:23px;line-height:1.3}.wh-role-dialog p{font-size:14px;line-height:1.6}
+@media(max-width:600px){.wh-cabinet-tabs button{font-size:13px;padding:11px}.wh-role-dialog{padding:20px}}
+@media(max-width:600px){.wh .wh-stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.wh-stats>.box{padding:12px;margin-bottom:0}.wh-stats b{font-size:22px}.wh-stats span{font-size:11px;line-height:1.4}.wh-recommended{margin-top:18px}}
 .wh .btn { white-space: normal; max-width: 100%; }
 .wh-demo { border: 1px dashed var(--clay, #ab7258); padding: 12px; margin-top: 20px; }
 .wh-demo .scroll { height: auto; overflow: visible; }
@@ -34,4 +42,18 @@
 
 /* === Ошибка команды не сбрасывает форму приглашения и выбранную заявку. === */
 .wh-error { padding: 12px; border: 1px solid var(--clay, #ab7258); overflow-wrap: anywhere; }
+
+/* === Customer projects mirror the old rich cards, while retaining the /v2 palette. === */
+.wh-projects>h2{margin:24px 0 16px}.wh .wh-project-card{padding:20px;margin-bottom:16px}
+.wh .wh-project-open{display:grid;grid-template-columns:125px minmax(0,1fr);gap:20px;border:0;padding:0;margin:0;background:transparent;text-align:left;color:inherit}
+.wh-project-thumb{display:grid;place-items:center;min-height:170px;border-radius:12px;background:var(--paper-2);overflow:hidden}
+.wh-project-thumb img{display:block;width:100%;height:100%;object-fit:cover}.wh-project-body{display:block;min-width:0}
+.wh-project-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}.wh-project-name{font-size:21px;font-weight:600;line-height:1.3}
+.wh-project-status{flex:0 0 auto;border-radius:99px;background:var(--paper-2);padding:6px 10px;font-size:12px;line-height:1.4}
+.wh-project-description{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--ink-2);margin:10px 0;font-size:14px;line-height:1.5}
+.wh-project-meta{display:flex;flex-wrap:wrap;gap:9px 16px;font-size:12px;color:var(--ink-2)}.wh-project-meta>span{display:inline-flex;align-items:center;gap:6px}
+.wh-project-sections{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.wh-project-sections>span{font-size:11px;padding:5px 8px;border-radius:7px;background:var(--paper-2)}
+.wh-project-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:15px}.wh-project-footer>strong,.wh-project-footer>span{display:inline-flex;align-items:center;gap:7px}.wh-project-footer>strong{font-size:16px}.wh-project-footer>span{font-size:12px;color:var(--ink-2)}
+.wh-project-open svg{flex-shrink:0}.wh-project-open:focus-visible{outline:3px solid var(--acid);outline-offset:6px;border-radius:10px}
+@media(max-width:600px){.wh .wh-project-card{padding:14px}.wh .wh-project-open{grid-template-columns:64px minmax(0,1fr);gap:12px}.wh-project-thumb{min-height:120px}.wh-project-heading{flex-wrap:wrap;gap:7px}.wh-project-name{font-size:17px}.wh-project-status{font-size:10px}.wh-project-description{font-size:12px}.wh-project-meta{font-size:11px;gap:8px}.wh-project-footer>strong{font-size:13px}.wh-project-footer{gap:8px}.wh-project-footer>span{font-size:11px}}
 @media (max-width: 700px) { .nd .reqs .sec-h, .nd .reqs .sec-h > .row { flex-wrap: wrap; } .nd .reqs .seg { display: flex; flex-wrap: wrap; } .nd .reqs .rcard__top { flex-wrap: wrap; } }

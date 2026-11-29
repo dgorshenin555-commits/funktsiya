@@ -1,6 +1,6 @@
 import type { User } from './types';
 import { MOCK_ORDERS, MOCK_RESPONSES } from './mock-data';
-import { applyCommand, canParticipate, emptyWorkspace, uid, type Attachment, type Command, type WorkspaceData } from './workspace-domain';
+import { applyCommand, canParticipate, canUseProjectChat, emptyWorkspace, uid, type Attachment, type Command, type WorkspaceData } from './workspace-domain';
 
 // === Общая база вкладок: команды и файлы фиксируются одной транзакцией ===
 let connection: Promise<IDBDatabase> | undefined;
@@ -70,6 +70,12 @@ export async function downloadWorkspace(actor:User|null,id:string) {
   const data=await readWorkspace(), attachment=data.attachments.find(a=>a.id===id&&!a.hidden);
   const order=data.orders.find(o=>o.id===attachment?.orderId);
   if(!actor||!order||!attachment||!canParticipate(data,order,actor.id))throw new Error('Нет доступа к файлу');
+  // Рабочие вложения и незавершённые загрузки не раскрываются другим откликнувшимся.
+  if(attachment.scope!=='source'&&attachment.authorId!==actor.id) {
+    if(!canUseProjectChat(data,order,actor.id))throw new Error('Нет доступа к рабочему файлу');
+    const shared=data.messages.some(m=>m.attachmentIds.includes(id))||data.submissions.some(s=>s.attachmentIds.includes(id));
+    if(!shared)throw new Error('Файл ещё не отправлен');
+  }
   const db=await database();
   const blob=await new Promise<Blob>((resolve,reject)=>{const req=db.transaction('blobs').objectStore('blobs').get(id);req.onsuccess=()=>req.result?resolve(req.result):reject(new Error('Файл не найден в локальной базе'));req.onerror=()=>reject(req.error);});
   const url=URL.createObjectURL(blob), a=document.createElement('a');a.href=url;a.download=attachment.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);

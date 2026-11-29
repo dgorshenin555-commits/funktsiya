@@ -42,7 +42,7 @@ test('shared users refresh only the selected profile and cannot sign in a guest'
 });
 
 // === Execute the real provider with isolated browser globals and minimal hook scheduling ===
-function mountProvider(shared, session = storage()) {
+function mountProvider(shared, session = storage(), nodeEnv = 'production') {
   const slots = [];
   let cursor = 0, pending = [], dirty = false, context;
   const listeners = new Map();
@@ -80,6 +80,7 @@ function mountProvider(shared, session = storage()) {
     exports: output,
     require: name => name === 'react' ? react : name === './tab-session' ? exportsObject : mocks,
     localStorage: shared, sessionStorage: session,
+    process: { env: { NODE_ENV: nodeEnv } },
     window: {
       addEventListener: (name, handler) => listeners.set(name, handler),
       removeEventListener: name => listeners.delete(name),
@@ -100,6 +101,37 @@ function mountProvider(shared, session = storage()) {
     session,
   };
 }
+
+// === Temporary local recovery changes only the selected account's password ===
+test('development resets without a code and preserves accounts, sessions and domain data', () => {
+  const shared = storage();
+  shared.setItem('pm_users', JSON.stringify(users));
+  shared.setItem('pm_state', JSON.stringify({ orders: [{ id: 'kept' }], responses: [] }));
+  const before = shared.getItem('pm_state');
+  const app = mountProvider(shared, storage(), 'development');
+  assert.equal(app.get().resetPasswordByCode(' A@EXAMPLE.ORG ', '', 'new-password'), true);
+  assert.equal(app.get().user, null);
+  assert.equal(shared.getItem('pm_state'), before);
+  const saved = JSON.parse(shared.getItem('pm_users'));
+  assert.deepEqual(saved[0], { ...users[0], password: 'new-password' });
+  assert.deepEqual(saved[1], users[1]);
+  assert.equal(app.get().login('a@example.org', 'secret'), false);
+  assert.equal(app.get().login('a@example.org', 'new-password'), true);
+  assert.equal(app.get().user.id, 'a');
+});
+
+test('production still requires recovery code; missing accounts cannot be reset', () => {
+  const shared = storage();
+  shared.setItem('pm_users', JSON.stringify(users));
+  const production = mountProvider(shared);
+  assert.equal(production.get().resetPasswordByCode('a@example.org', '', 'new-password'), false);
+  assert.equal(production.get().resetPasswordByCode('a@example.org', 'wrong', 'new-password'), false);
+  assert.equal(production.get().resetPasswordByCode('a@example.org', 'code', 'new-password'), true);
+  const development = mountProvider(shared, storage(), 'development');
+  const before = shared.getItem('pm_users');
+  assert.equal(development.get().resetPasswordByCode('missing@example.org', '', 'new-password'), false);
+  assert.equal(shared.getItem('pm_users'), before);
+});
 
 test('provider mount ignores legacy identity and does not write shared domain', () => {
   const shared = storage();

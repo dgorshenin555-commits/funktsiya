@@ -259,9 +259,9 @@ function OrderNew({ go, onPublish }) {
   if (!user) return (
     <div className="scroll">
       <div className="wrap wiz5">
-        <button className="back" onClick={() => go("reqs")}><Back /> К заявкам</button>
+        <button className="back" onClick={() => go("reqs")}><Back /> {user?.role === "customer" ? "Мои проекты" : "К заявкам"}</button>
         <div className="box" style={{ maxWidth: 520, display: "grid", gap: 14 }}>
-          <span className="lbl">Создание заявки</span>
+          <span className="lbl">Создание проекта</span>
           <h2 style={{ fontFamily: "var(--fd)", fontWeight: 500, fontSize: 26, letterSpacing: "-.03em", margin: 0 }}>Сначала войдите</h2>
           <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: "var(--ink-2)" }}>
             Заявку можно опубликовать только из аккаунта заказчика — так исполнители видят, кто её разместил.
@@ -275,7 +275,7 @@ function OrderNew({ go, onPublish }) {
     </div>
   );
 
-  if (user.role !== "customer") return <div className="wrap page"><h2>Создание заявки доступно заказчику</h2><button onClick={() => go("reqs")}>К заявкам</button></div>;
+  if (user.role !== "customer") return <div className="wrap page"><h2>Создание проекта доступно заказчику</h2><button onClick={() => go("reqs")}>К заявкам</button></div>;
   const toggle = s => setSel(p => p.includes(s) ? p.filter(x => x !== s) : [...p, s]);
 
   const form = { type, subtype, title, region, stage, attract, sel, budget, due, byOffer, files, note };
@@ -290,7 +290,7 @@ function OrderNew({ go, onPublish }) {
   const publish = async () => {
     if (pending.current.busy) return;
     const invalid = [0, 1, 2].find(i => !canNext(i, form));
-    if (invalid !== undefined) { setStep(invalid); setError("Заполните обязательные поля заявки."); return; }
+    if (invalid !== undefined) { setStep(invalid); setError("Заполните обязательные поля проекта."); return; }
     const selectedFiles = [...fileQueue.current];
     pending.current.busy = true; setBusy(true); setError("");
     try {
@@ -305,7 +305,7 @@ function OrderNew({ go, onPublish }) {
           deadline: due || "", status: "published", responsesCount: 0, createdAt: new Date().toISOString(),
         }});
         pending.current.order = data.orders.find(o => o.id === pending.current.id);
-        if (!pending.current.order) throw new Error("Созданная заявка не найдена");
+        if (!pending.current.order) throw new Error("Созданный проект не найден");
         pending.current.req = { ...buildRequest(form), id: pending.current.id, live: true };
       }
       for (const file of selectedFiles) {
@@ -316,18 +316,18 @@ function OrderNew({ go, onPublish }) {
       }
       const req = { ...pending.current.req, files: selectedFiles.length };
       if (onPublish) onPublish(req); else go("reqs");
-    } catch (e) { setError((pending.current.order ? "Заявка создана. Повторите загрузку файлов: " : "") + (e.message || "Ошибка сохранения")); }
+    } catch (e) { setError((pending.current.order ? "Проект создан. Повторите загрузку файлов: " : "") + (e.message || "Ошибка сохранения")); }
     finally { pending.current.busy = false; setBusy(false); }
   };
 
   return (
     <div className="scroll">
       <div className="wrap wiz5">
-        <button className="back" onClick={() => go("reqs")}><Back /> К заявкам</button>
+        <button className="back" onClick={() => go("reqs")}><Back /> {user?.role === "customer" ? "Мои проекты" : "К заявкам"}</button>
         <div className="wiz5__h">
-          <span className="lbl">Заявка · черновик</span>
-          <h1>Создание заявки</h1>
-          <p>Пять шагов. Всё, что вы заполните, сразу видно в предпросмотре справа — так же заявку увидят исполнители.</p>
+          <span className="lbl">Проект · черновик</span>
+          <h1>Создание проекта</h1>
+          <p>Пять шагов. Всё, что вы заполните, сразу видно в предпросмотре справа — так же проект увидят исполнители.</p>
         </div>
 
         <div className="stepper">
@@ -343,7 +343,7 @@ function OrderNew({ go, onPublish }) {
           <div className="box wiz5__form">
             {step === 0 && (<div className="fade">
               <div className="field">
-                <label>Название заявки *</label>
+                <label>Название проекта *</label>
                 <input className="inp" placeholder="Например: ЖК «Северный парк», корпус 2" value={title} onChange={e => setTitle(e.target.value)} />
               </div>
               <div className="field">
@@ -456,14 +456,14 @@ function OrderNew({ go, onPublish }) {
               <button className="btn btn-line" disabled={busy || !!pending.current.order || step === 0} style={{ opacity: step === 0 ? .4 : 1 }} onClick={() => setStep(s => Math.max(0, s - 1))}>Назад</button>
               {step < STEPS.length - 1
                 ? <button className="btn btn-ink" disabled={!nextOk} style={{ opacity: nextOk ? 1 : .4 }} onClick={() => setStep(s => s + 1)}>Далее <Arr /></button>
-                : <button className="btn btn-acid" disabled={busy} onClick={publish}>{busy ? "Сохранение…" : pending.current.order ? "Повторить загрузку файлов" : "Опубликовать заявку"}</button>}
+                : <button className="btn btn-acid" disabled={busy} onClick={publish}>{busy ? "Сохранение…" : pending.current.order ? "Повторить загрузку файлов" : "Разместить заявку"}</button>}
               <span className="lbl" style={{ marginLeft: "auto" }}>Шаг {step + 1} из {STEPS.length}</span>
             </div>
           </div>
 
           <aside className="pv">
             <div className="pv__h">
-              <span className="lbl">Предпросмотр заявки</span>
+              <span className="lbl">Предпросмотр проекта</span>
               <span className="pv__cnt num">{filled}<span>/5</span></span>
             </div>
             {/* предпросмотр показывает только выбранное: пустое поле — прочерк, обложка без стадии пустая */}
@@ -471,7 +471,7 @@ function OrderNew({ go, onPublish }) {
               <span className="pv__stage">{stageName}</span>
               <span className="pv__type">{type ? type.split(" ")[0] : ""}</span>
             </div>
-            <h3>{title.trim() || "Новая заявка"}</h3>
+            <h3>{title.trim() || "Новый проект"}</h3>
             <div className="pv__sub">{[stage && stageName, attract].filter(Boolean).join(" · ") || "—"}</div>
             <div className="pv__rows">
               <PrevRow icon="building" label="Тип объекта" value={[type, subtype].filter(Boolean).join(" · ") || "—"} hot={step === 0} />

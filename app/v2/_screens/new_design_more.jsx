@@ -189,15 +189,8 @@ function Pricing() {
    реальных данных стора, а не на демо-строках, как остальной вариант Б. */
 function Settings() {
   const { user, updateUser, logout } = useApp();
-
-  const [sw, setSw] = useState({ mail: true, push: true, digest: false, public: true });
-  const t = k => setSw(p => ({ ...p, [k]: !p[k] }));
-  const ROWS = [
-    ["mail", "Письма о новых откликах", "Сразу, как исполнитель отвечает на заявку"],
-    ["push", "Напоминания о сроках", "За 3 дня до срока по заявке или экспертизе"],
-    ["digest", "Сводка за неделю", "Одно письмо по понедельникам"],
-    ["public", "Показывать профиль в каталоге", "Заказчики смогут найти вас и пригласить в заявку"],
-  ];
+  const [nextRole, setNextRole] = useState(null);
+  const roles = [["customer", "Заказчик"], ["designer", "Исполнитель"], ["manufacturer", "Производитель"]];
 
   /* Поля правим локально и отдаём в стор только по «Сохранить» —
      иначе каждый нажатый символ уходил бы в localStorage. */
@@ -205,6 +198,8 @@ function Settings() {
   const [company, setCompany] = useState("");
   const [phone, setPhone] = useState("");
   const [region, setRegion] = useState("");
+  const [sroNumber, setSroNumber] = useState("");
+  const [description, setDescription] = useState("");
   const [dirs, setDirs] = useState([]);       // коды направлений: pd, rd, calc…
   const [specs, setSpecs] = useState([]);
   const [objType, setObjType] = useState("capital_building");
@@ -218,10 +213,12 @@ function Settings() {
     setCompany(user.company || "");
     setPhone(user.phone || "");
     setRegion(user.region || "");
-    /* В старых аккаунтах лежат прежние коды (designer, surveyor…) — разворачиваем
-       их в направления справочника, иначе выбор выглядел бы пустым. */
-    setDirs(LEGACY_TO_DIRECTIONS(user.executorCategories));
-    setSecs(user.specializations || []);
+    setSroNumber(user.sroNumber || "");
+    setDescription(user.description || "");
+    /* === Гидратация старых и новых анкет одной миграцией справочника. === */
+    const entries = migrateDirectionSpecializations(user);
+    setDirs([...new Set(entries.map(s => s.direction))]);
+    setSpecs(entries);
   }, [user]);
 
   const tgl = (list, set, v) => set(list.includes(v) ? list.filter(x => x !== v) : [...list, v]);
@@ -242,11 +239,11 @@ function Settings() {
   }
 
   /* Роль в старых аккаунтах хранится без категорий — поэтому проверяем и её. */
-  const isExecutor = (user.executorCategories && user.executorCategories.length > 0)
-    || user.role === "designer" || user.role === "expert";
+  const isExecutor = user.role === "designer" || user.role === "expert";
 
   const saveProfile = () => {
-    updateUser({ name, company, phone, region });
+    if (!name.trim()) return;
+    updateUser({ name: name.trim(), company, phone, region, sroNumber, description });
     setSaved("profile");
   };
   const saveSpec = () => {
@@ -266,24 +263,28 @@ function Settings() {
           <div>
             <div className="page__h">
               <span className="lbl">Аккаунт</span>
-              <h1>Настройки</h1>
-              <p>Всё в одном списке — без вложенных меню.</p>
+              <h1>Мой профиль</h1>
+              <p>Личные данные и специализация вашего аккаунта.</p>
             </div>
             <div className="box" style={{ marginBottom: 14 }}>
               <h3>Профиль</h3>
-              <div className="field"><label>ФИО / Название</label><input className="inp" value={name} onChange={e => setName(e.target.value)} /></div>
-              <div className="field"><label>Организация</label><input className="inp" value={company} onChange={e => setCompany(e.target.value)} /></div>
-              <div className="field"><label>Телефон</label><input className="inp" value={phone} onChange={e => setPhone(e.target.value)} /></div>
+              {/* === Смена роли сохраняет id и историю, но меняет доступное меню. === */}
+              <div className="field"><label>Роль на платформе</label><div className="picks">{roles.map(([role, label]) => <button type="button" key={role} className={"pick" + ((role === "designer" ? isExecutor : user.role === role) ? " on" : "")} aria-pressed={role === "designer" ? isExecutor : user.role === role} onClick={() => { if (!(role === "designer" ? isExecutor : user.role === role)) setNextRole(role); }}>{label}</button>)}</div></div>
+              <div className="field"><label htmlFor="profile-name">ФИО / Название</label><input id="profile-name" className="inp" value={name} onChange={e => setName(e.target.value)} /></div>
+              <div className="field"><label htmlFor="profile-company">Организация</label><input id="profile-company" className="inp" value={company} onChange={e => setCompany(e.target.value)} /></div>
+              <div className="field"><label htmlFor="profile-phone">Телефон</label><input id="profile-phone" className="inp" value={phone} onChange={e => setPhone(e.target.value)} /></div>
               {/* Email — идентификатор аккаунта, менять его нельзя: по нему ищется пользователь при входе. */}
-              <div className="field"><label>Email</label><input className="inp" value={user.email} disabled /></div>
-              <div className="field"><label>Регион</label>
-                <select className="inp" value={region} onChange={e => setRegion(e.target.value)}>
+              <div className="field"><label htmlFor="profile-email">Email</label><input id="profile-email" className="inp" value={user.email} disabled /></div>
+              <div className="field"><label htmlFor="profile-region">Регион</label>
+                <select id="profile-region" className="inp" value={region} onChange={e => setRegion(e.target.value)}>
                   <option value="">Не указан</option>
                   {REGIONS.map(r => <option key={r} value={r}>{r}</option>)}
                 </select>
               </div>
+              <div className="field"><label htmlFor="profile-sroNumber">Номер СРО</label><input id="profile-sroNumber" className="inp" value={sroNumber} onChange={e => setSroNumber(e.target.value)} /></div>
+              <div className="field"><label htmlFor="profile-description">О себе / опыт работы</label><textarea id="profile-description" className="inp" rows={4} value={description} onChange={e => setDescription(e.target.value)} /></div>
               <div className="row g12" style={{ flexWrap: "wrap" }}>
-                <button className="btn btn-ink" onClick={saveProfile}>Сохранить</button>
+                <button className="btn btn-ink" disabled={!name.trim()} onClick={saveProfile}>Сохранить</button>
                 {saved === "profile" && <span className="lbl">Изменения сохранены</span>}
               </div>
             </div>
@@ -298,7 +299,7 @@ function Settings() {
                   <div className="picks">
                     {DIRECTIONS.map(d => (
                       <button key={d.code} type="button" title={d.hint}
-                        className={"pick" + (dirs.includes(d.code) ? " on" : "")}
+                        aria-pressed={dirs.includes(d.code)} className={"pick" + (dirs.includes(d.code) ? " on" : "")}
                         onClick={() => tgl(dirs, setDirs, d.code)}>{d.name}</button>
                     ))}
                   </div>
@@ -328,10 +329,10 @@ function Settings() {
                       <div className="picks">
                         {list.map(sec => (
                           <button key={code + sec.number} type="button" title={sec.number + ". " + sec.name}
-                            className={"pick" + (secs.includes(sec.code || sec.number) ? " on" : "")}
+                            aria-pressed={secs.includes(sec.code || sec.number)} className={"pick" + (secs.includes(sec.code || sec.number) ? " on" : "")}
                             style={sec.parent ? { marginLeft: 14 } : undefined}
                             onClick={() => toggleSection(sec.code || sec.number)}>
-                            {sec.code || sec.number}
+                            {sec.code || sec.number} · {sec.name}
                           </button>
                         ))}
                       </div>
@@ -346,15 +347,6 @@ function Settings() {
               </div>
             )}
 
-            <div className="box">
-              <h3>Уведомления и видимость</h3>
-              {ROWS.map(([k, t1, d]) => (
-                <div className="set-row" key={k}>
-                  <div><h4>{t1}</h4><p>{d}</p></div>
-                  <button className={"sw" + (sw[k] ? " on" : "")} onClick={() => t(k)} aria-label={t1} />
-                </div>
-              ))}
-            </div>
           </div>
           <div className="box" style={{ display: "grid", gap: 12 }}>
             <span className="lbl">Аккаунт</span>
@@ -364,6 +356,7 @@ function Settings() {
           </div>
         </div>
       </div>
+      {nextRole && <div className="wh-modal-backdrop" onKeyDown={e => { if (e.key === "Escape") setNextRole(null); if (e.key === "Tab") { const buttons = [...e.currentTarget.querySelectorAll("button")]; if (e.shiftKey && document.activeElement === buttons[0]) {e.preventDefault();buttons.at(-1).focus();} else if (!e.shiftKey && document.activeElement === buttons.at(-1)) {e.preventDefault();buttons[0].focus();} } }}><section className="box wh-role-dialog" role="dialog" aria-modal="true" aria-labelledby="role-confirm-title"><h2 id="role-confirm-title">Сменить роль на «{roles.find(([role]) => role === nextRole)?.[1]}»?</h2><p>Изменятся меню и доступные действия. Проекты, отклики, файлы и специализации сохранятся в вашем аккаунте.</p><p>Несохранённые изменения профиля будут сброшены. Сначала сохраните их или продолжите смену роли.</p><div className="wh-actions"><button className="btn btn-line" autoFocus onClick={() => setNextRole(null)}>Отмена</button><button className="btn btn-acid" onClick={() => {updateUser({role:nextRole});setNextRole(null);setSaved("");}}>Подтвердить смену роли</button></div></section></div>}
     </div>
   );
 }

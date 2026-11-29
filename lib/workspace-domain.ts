@@ -2,7 +2,7 @@ import type { Order, OrderResponse, User } from './types';
 import { DIRECTIONS, getDirectionSections } from './directions';
 
 // === Локальная модель: заявки, команда, диалог и неизменяемые версии результатов ===
-export interface WorkspaceOrder extends Order { direction?: string; paused?: boolean; archived?: boolean; demo?: boolean; requirements?: string; contactName?: string; }
+export interface WorkspaceOrder extends Order { direction?: string; paused?: boolean; archived?: boolean; demo?: boolean; requirements?: string; contactName?: string; candidateIds?: string[]; }
 export interface Member {id:string;orderId:string;userId:string;userName:string;sections:string[];status:'invited'|'active'|'declined'|'removed';budget?:string;deadline?:string;createdAt:string;}
 export interface Response extends OrderResponse {sections:string[];}
 export interface Attachment {id:string;orderId:string;name:string;size:number;type:string;authorId:string;scope:'source'|'message'|'result';createdAt:string;hidden?:boolean;}
@@ -26,6 +26,10 @@ const simple=['title','region','contactName'];
 // Проверки применяются и к командам, и к чтению файлов: скрытой кнопки недостаточно.
 export function canParticipate(d:WorkspaceData,o:WorkspaceOrder,userId:string):boolean {
   return o.customerId===userId||d.members.some(m=>m.orderId===o.id&&m.userId===userId&&liveMember(m))||d.responses.some(r=>r.orderId===o.id&&r.designerId===userId);
+}
+// === Общий чат видят заказчик и команда; отклик не раскрывает рабочую переписку. ===
+export function canUseProjectChat(d:WorkspaceData,o:WorkspaceOrder,userId:string):boolean {
+  return o.customerId===userId || d.members.some(m=>m.orderId===o.id&&m.userId===userId&&liveMember(m));
 }
 export function directionOf(o:Partial<WorkspaceOrder>):string {return o.direction || (o.stage==='RD'?'rd':'pd');}
 function validOrder(o:WorkspaceOrder) {
@@ -105,6 +109,12 @@ export function applyCommand(input:WorkspaceData,actor:User|null,command:Command
     event(o.id,(active?'Назначен исполнитель: ':'Приглашён исполнитель: ')+target.name+' · '+secs.join(', '));
   };
   switch(command.type) {
+    // Список кандидатов — только выбор заказчика, без назначения и прав участника.
+    case 'toggleCandidate': owner();rule(!o.archived,'Заявка в архиве'); {
+      const ids=o.candidateIds||[];
+      if(ids.includes(command.userId))o.candidateIds=ids.filter(id=>id!==command.userId);
+      else {rule(users.some(u=>u.id===command.userId&&u.id!==o.customerId&&isExecutor(u)),'Выберите зарегистрированного исполнителя');o.candidateIds=[...ids,command.userId];}
+    } break;
     case 'respond': {
       open();rule(isExecutor(user)&&user.id!==o.customerId,'Отклик доступен исполнителю на чужую заявку');
       rule(o.status==='published'||o.scale==='team','Исполнитель уже выбран');
@@ -119,9 +129,10 @@ export function applyCommand(input:WorkspaceData,actor:User|null,command:Command
     case 'acceptInvite':case 'declineInvite':
       open();rule(member?.userId===user.id&&member.status==='invited','Приглашение недоступно');member.status=command.type==='acceptInvite'?'active':'declined';if(member.status==='active'){o.status='in_progress';if(o.scale!=='team'){o.assignedDesignerId=user.id;o.assignedDesignerName=user.name;}}event(o.id,member.status==='active'?'Приглашение принято: '+user.name:'Приглашение отклонено: '+user.name);break;
     case 'message':
-      access();rule(!o.archived,'Заявка в архиве');rule(text(command.text)||command.attachmentIds?.length,'Введите сообщение или прикрепите файл');d.messages.push({id:uid(),orderId:o.id,authorId:user.id,authorName:user.name,text:text(command.text),attachmentIds:ownFiles(command.attachmentIds,'message'),createdAt:now});break;
+      rule(canUseProjectChat(d,o,user.id),'Переписка доступна заказчику и команде проекта');rule(d.members.some(m=>m.orderId===o.id&&liveMember(m)),'Сначала пригласите участника проекта');rule(!o.archived,'Заявка в архиве');rule(text(command.text)||command.attachmentIds?.length,'Введите сообщение или прикрепите файл');d.messages.push({id:uid(),orderId:o.id,authorId:user.id,authorName:user.name,text:text(command.text),attachmentIds:ownFiles(command.attachmentIds,'message'),createdAt:now});break;
     case 'addAttachment': {
       const f=command.attachment as Attachment;access();rule(!o.archived,'Заявка в архиве');rule(['source','message','result'].includes(f.scope),'Неверный тип файла');rule(f.id&&f.authorId===user.id&&f.size>=0&&text(f.name),'Неверные данные файла');rule(!d.attachments.some(x=>x.id===f.id),'Файл уже существует');
+      if(f.scope==='message')rule(canUseProjectChat(d,o,user.id),'Переписка доступна заказчику и команде проекта');
       if(f.scope==='source')owner();if(f.scope==='result'){open();rule(d.members.some(m=>m.orderId===o.id&&m.userId===user.id&&m.status==='active'),'Результат загружает назначенный исполнитель');}
       d.attachments.push({...f,createdAt:now});event(o.id,'Прикреплён файл «'+f.name+'»');break;
     }

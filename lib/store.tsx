@@ -263,15 +263,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return recoveryCode;
   }, []);
 
-  // Сброс пароля по коду восстановления. Пользователь не в сессии — правим только pm_users.
+  // === Recovery: local testing skips the code; production keeps the code check ===
+  // Пользователь не в сессии — правим только pm_users, не заявки и не вход вкладок.
   const resetPasswordByCode = useCallback((email: string, code: string, newPassword: string) => {
     if (typeof window === 'undefined') return false;
     const users = JSON.parse(localStorage.getItem('pm_users') || '[]') as User[];
     const idx = users.findIndex((u) => u.email.trim().toLowerCase() === email.trim().toLowerCase());
     if (idx < 0) return false;
-    const stored = users[idx].recoveryCode;
-    if (!stored) return false;
-    if (normalizeRecoveryCode(stored) !== normalizeRecoveryCode(code)) return false;
+    if (process.env.NODE_ENV !== 'development') {
+      const stored = users[idx].recoveryCode;
+      if (!stored) return false;
+      if (normalizeRecoveryCode(stored) !== normalizeRecoveryCode(code)) return false;
+    }
     users[idx] = { ...users[idx], password: newPassword };
     localStorage.setItem('pm_users', JSON.stringify(users));
     return true;

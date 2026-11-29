@@ -19,6 +19,8 @@ import './auth.css';
 /* Префикс подпапки на GitHub Pages, как в next.config.ts. Пути собираем
    руками и без закрывающего слэша: по адресам со слэшем хостинг отдаёт 404. */
 const BASE = process.env.NODE_ENV === 'production' ? '/funktsiya' : '';
+// === Temporary local recovery: matches the development guard in lib/store ===
+const LOCAL_TEST_RESET = process.env.NODE_ENV === 'development';
 
 const ROLES = [
   { value: 'customer', label: 'Заказчик', hint: 'Публикую заявки на проектирование и обследование' },
@@ -172,7 +174,7 @@ export default function V2Auth() {
       if (resetPasswordByCode(email, code, password)) {
         setCode(''); setPassword(''); setMode('login');
         setInfo('Пароль изменён — войдите с новым.');
-      } else setError('Неверная почта или код восстановления.');
+      } else setError(LOCAL_TEST_RESET ? 'Аккаунт с такой почтой не найден.' : 'Неверная почта или код восстановления.');
       return;
     }
 
@@ -345,7 +347,11 @@ export default function V2Auth() {
               </div>
             )}
 
-            {isReset && (
+            {isReset && LOCAL_TEST_RESET && (
+              <div className="va__info">Режим тестирования: укажите почту и новый пароль. Код восстановления не нужен.</div>
+            )}
+
+            {isReset && !LOCAL_TEST_RESET && (
               <div className="va__f">
                 <label className="lbl">Код восстановления</label>
                 <input className="inp num" value={code} onChange={(e) => setCode(e.target.value)}
