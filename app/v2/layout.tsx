@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Unbounded, Golos_Text, JetBrains_Mono } from 'next/font/google';
+import localFont from 'next/font/local';
 import './v2.css';
 import './fonts.css';
 import './auth_panel.css';
@@ -29,23 +29,24 @@ import './mobile.css';
    Свои стили и свои шрифты: v2.css целиком заскоуплен под класс .nd,
    поэтому со стилями варианта А не пересекается. */
 
-const display = Unbounded({
-  subsets: ['cyrillic', 'latin'],
-  weight: ['400', '500'],
+// === Локальные оригиналы шрифтов: CI не зависит от ответов Google Fonts API. ===
+const display = localFont({
+  src: './_fonts/Unbounded-Variable.ttf',
+  weight: '400 500',
   variable: '--font-display',
   display: 'swap',
 });
 
-const body = Golos_Text({
-  subsets: ['cyrillic', 'latin'],
-  weight: ['400', '500', '600'],
+const body = localFont({
+  src: './_fonts/GolosText-Variable.ttf',
+  weight: '400 600',
   variable: '--font-body',
   display: 'swap',
 });
 
-const mono = JetBrains_Mono({
-  subsets: ['cyrillic', 'latin'],
-  weight: ['400', '500'],
+const mono = localFont({
+  src: './_fonts/JetBrainsMono-Variable.ttf',
+  weight: '400 500',
   variable: '--font-mono',
   display: 'swap',
 });
