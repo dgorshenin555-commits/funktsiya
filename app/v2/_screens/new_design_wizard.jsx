@@ -48,97 +48,6 @@ const Back = () => (<svg width="14" height="14" viewBox="0 0 16 16" fill="none" 
 const RF = SCREENS.REQ_FORM;
 const { STEPS, STAGE_OPTS, ATTRACT, TYPES, SUBTYPES, DEFAULTS, sectPlural, exemptExpertise, filledCount, canNext, buildRequest } = RF;
 
-/* ---------- календарь ---------- */
-const RU_MONTHS = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
-const RU_MON_SHORT = ["Янв", "Фев", "Мар", "Апр", "Май", "Июн", "Июл", "Авг", "Сен", "Окт", "Ноя", "Дек"];
-const RU_WD = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
-const pad2 = n => String(n).padStart(2, "0");
-const fmtDate = d => pad2(d.getDate()) + "." + pad2(d.getMonth() + 1) + "." + d.getFullYear();
-const parseDate = s => {
-  const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec((s || "").trim());
-  if (!m) return null;
-  const d = new Date(+m[3], +m[2] - 1, +m[1]);
-  return isNaN(d.getTime()) ? null : d;
-};
-const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-const sameDay = (a, b) => !!a && !!b && a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-
-function DateField({ value, onChange, placeholder }) {
-  const today = startOfDay(new Date());
-  const sel = parseDate(value);
-  const base = sel || today;
-  const [open, setOpen] = useState(false);
-  const [view, setView] = useState("day");
-  const [vm, setVm] = useState(base.getMonth());
-  const [vy, setVy] = useState(base.getFullYear());
-  const ref = useRef(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const h = e => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
-    const esc = e => { if (e.key === "Escape") setOpen(false); };
-    document.addEventListener("mousedown", h);
-    document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("mousedown", h); document.removeEventListener("keydown", esc); };
-  }, [open]);
-
-  const pick = d => { onChange(fmtDate(d)); setOpen(false); };
-  const stepMonth = dir => { let m = vm + dir, y = vy; if (m < 0) { m = 11; y--; } if (m > 11) { m = 0; y++; } setVm(m); setVy(y); };
-  const prev = () => view === "day" ? stepMonth(-1) : view === "month" ? setVy(vy - 1) : setVy(vy - 12);
-  const next = () => view === "day" ? stepMonth(1) : view === "month" ? setVy(vy + 1) : setVy(vy + 12);
-  const yearStart = Math.floor(vy / 12) * 12;
-  const first = new Date(vy, vm, 1);
-  const offset = (first.getDay() + 6) % 7;
-  const cells = []; for (let i = 0; i < 42; i++) cells.push(new Date(vy, vm, 1 - offset + i));
-  const title = view === "day" ? RU_MONTHS[vm] + " " + vy : view === "month" ? String(vy) : yearStart + "–" + (yearStart + 11);
-
-  return (
-    <div className="datef" ref={ref}>
-      <button type="button" className={"inp datef__btn" + (open ? " on" : "")} onClick={() => setOpen(!open)}>
-        <span style={{ color: value ? "var(--ink)" : "var(--ink-3)" }}>{value || placeholder || "дд.мм.гггг"}</span>
-        <Icon name="calendar" size={17} />
-      </button>
-      {open && (
-        <div className="cal">
-          <div className="cal__h">
-            <button type="button" onClick={prev}><Icon name="chevL" size={15} /></button>
-            <button type="button" className="cal__t" onClick={() => setView(view === "day" ? "month" : "year")}>{title}</button>
-            <button type="button" onClick={next}><Icon name="chevR" size={15} /></button>
-          </div>
-          {view === "day" && (<>
-            <div className="cal__wd">{RU_WD.map(w => <span key={w}>{w}</span>)}</div>
-            <div className="cal__grid">
-              {cells.map((d, i) => {
-                const out = d.getMonth() !== vm;
-                const past = d < today;
-                return (
-                  <button key={i} type="button" disabled={past}
-                    className={"cal__d" + (out ? " out" : "") + (sameDay(d, sel) ? " sel" : "") + (sameDay(d, today) ? " now" : "") + (past ? " off" : "")}
-                    onClick={() => pick(d)}>{d.getDate()}</button>
-                );
-              })}
-            </div>
-          </>)}
-          {view === "month" && (
-            <div className="cal__mg">
-              {RU_MON_SHORT.map((m, i) => <button key={m} type="button" className={"cal__m" + (i === vm ? " sel" : "")} onClick={() => { setVm(i); setView("day"); }}>{m}</button>)}
-            </div>
-          )}
-          {view === "year" && (
-            <div className="cal__mg">
-              {Array.from({ length: 12 }, (_, i) => yearStart + i).map(y => <button key={y} type="button" className={"cal__m" + (y === vy ? " sel" : "")} onClick={() => { setVy(y); setView("month"); }}>{y}</button>)}
-            </div>
-          )}
-          <div className="cal__f">
-            <button type="button" className="btn btn-line btn-sm" onClick={() => pick(today)}>Сегодня</button>
-            {value && <button type="button" className="btn btn-line btn-sm" onClick={() => { onChange(""); setOpen(false); }}>Очистить</button>}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
 /* ---------- регион: справочник с поиском ----------
    Свободный ввод давал разнобой в написании регионов, поэтому значение
    берётся только из REGIONS. Позиционирование — как у календаря (.datef/.cal). */
@@ -215,7 +124,6 @@ function OrderNew({ go, onPublish }) {
   const [attract, setAttract] = useState(DEFAULTS.attract);
   const [sel, setSel] = useState(DEFAULTS.sel);
   const [budget, setBudget] = useState(DEFAULTS.budget);
-  const [due, setDue] = useState(DEFAULTS.due);
   const [byOffer, setByOffer] = useState(DEFAULTS.byOffer);
   const [files, setFiles] = useState(DEFAULTS.files);
   // FileList меняется при очистке input: снимаем копию до обновления React.
@@ -278,7 +186,7 @@ function OrderNew({ go, onPublish }) {
   if (user.role !== "customer") return <div className="wrap page"><h2>Создание проекта доступно заказчику</h2><button onClick={() => go("reqs")}>К заявкам</button></div>;
   const toggle = s => setSel(p => p.includes(s) ? p.filter(x => x !== s) : [...p, s]);
 
-  const form = { type, subtype, title, region, stage, attract, sel, budget, due, byOffer, files, note };
+  const form = { type, subtype, title, region, stage, attract, sel, budget, byOffer, files, note };
   const filled = filledCount(form);
   const nextOk = canNext(step, form);
   const exempt = exemptExpertise(type);
@@ -302,7 +210,7 @@ function OrderNew({ go, onPublish }) {
           title: title.trim(), description: note.trim(), objectType: TYPE_CODE[type], region,
           scale: SCALE_CODE[attract], direction: stage, stage: stage === "rd" ? "RD" : "PD",
           sections: [...sel], specialists: [], budget: byOffer || !digits ? "Ждём предложений" : Number(digits).toLocaleString("ru-RU") + " ₽",
-          deadline: due || "", status: "published", responsesCount: 0, createdAt: new Date().toISOString(),
+          deadline: "", status: "published", responsesCount: 0, createdAt: new Date().toISOString(),
         }});
         pending.current.order = data.orders.find(o => o.id === pending.current.id);
         if (!pending.current.order) throw new Error("Созданный проект не найден");
@@ -420,10 +328,6 @@ function OrderNew({ go, onPublish }) {
                 <label>Бюджет, ₽</label>
                 <input className="inp num" placeholder="12 000 000" value={budget} disabled={byOffer} style={{ opacity: byOffer ? .5 : 1 }} onChange={e => setBudget(e.target.value)} />
               </div>
-              <div className="field">
-                <label>Срок выполнения</label>
-                <DateField value={due} onChange={setDue} placeholder="Выберите дату" />
-              </div>
               <label className="chk">
                 <input type="checkbox" checked={byOffer} onChange={e => setByOffer(e.target.checked)} />
                 <i><Icon name="check" size={11} /></i>
@@ -482,7 +386,6 @@ function OrderNew({ go, onPublish }) {
                   <div className="pv__codes">{sel.map(s => <span key={s} className="code" title={SECTION_NAMES[s]}>{s} · {SECTION_NAMES[s]}</span>)}</div>
                 </PrevRow>
               )}
-              {(budget || due || byOffer) && <PrevRow icon="calendar" label="Срок" value={due || "—"} hot={step === 3} />}
               {files.length > 0 && <PrevRow icon="paperclip" label="Файлы" value={files.length + " шт."} hot={step === 4} />}
             </div>
             <div className="pv__price">
@@ -511,7 +414,7 @@ function ReqTrack({ go, req }) {
   ];
   const FACTS = [
     ["Тип объекта", req.type], ["Регион", req.city], ["Стадия", req.stage],
-    ["Привлечение", req.attract || "—"], ["Бюджет", req.budget], ["Срок", req.days],
+    ["Привлечение", req.attract || "—"], ["Бюджет", req.budget],
     ["Файлы", req.files ? req.files + " шт." : "не приложены"], ["Отклики", req.resp || "ждём"],
   ];
   return (

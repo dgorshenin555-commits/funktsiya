@@ -53,3 +53,12 @@ test('response CTA is absent for owner, a repeated response and a closed project
   assert.doesNotMatch(render('live_order.jsx','LiveOrder',actor,[order],{responses:[{id:'response',orderId:order.id,designerId:actor.id,designerName:actor.name,sections:['АР']}]}),/>Откликнуться</);
   assert.doesNotMatch(render('live_order.jsx','LiveOrder',actor,[{...order,status:'completed'}]),/>Откликнуться</);
 });
+
+// === 7.docx: the real public list has top controls and no route into demo data. ===
+test('application catalog exposes filters and view controls but no demo entry points',()=>{
+ const html=render('new_design.jsx','Reqs',null,[order,{...order,id:'demo',title:'Демо-заявка',demo:true}]);
+ assert.match(html,/aria-label="Фильтры заявок"/);assert.match(html,/aria-label="Вид заявок"/);
+ assert.match(html,/>Список</);assert.match(html,/>Карточки</);assert.match(html,/Проверяемая заявка/);
+ assert.doesNotMatch(html,/Демо-заявка|Демо-витрина|Показать демонстрационные|Срок:/);
+ assert.ok(html.indexOf('requests-toolbar')<html.indexOf('application-grid'));
+});

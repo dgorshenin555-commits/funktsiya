@@ -3,7 +3,7 @@ import { DIRECTIONS, getDirectionSections } from './directions';
 
 // === Локальная модель: заявки, команда, диалог и неизменяемые версии результатов ===
 export interface WorkspaceOrder extends Order { direction?: string; paused?: boolean; archived?: boolean; demo?: boolean; requirements?: string; contactName?: string; candidateIds?: string[]; }
-export interface Member {id:string;orderId:string;userId:string;userName:string;sections:string[];status:'invited'|'active'|'declined'|'removed';budget?:string;deadline?:string;createdAt:string;}
+export interface Member {id:string;orderId:string;userId:string;userName:string;sections:string[];status:'invited'|'active'|'declined'|'removed';budget?:string;deadline?:string;durationDays?:string;createdAt:string;}
 export interface Response extends OrderResponse {sections:string[];}
 export interface Attachment {id:string;orderId:string;name:string;size:number;type:string;authorId:string;scope:'source'|'message'|'result';createdAt:string;hidden?:boolean;}
 export interface Message {id:string;orderId:string;authorId:string;authorName:string;text:string;attachmentIds:string[];createdAt:string;}
@@ -17,6 +17,8 @@ export const isExecutor = (u:User|null|undefined) => !!u && (u.role==='designer'
 export const uid = () => crypto.randomUUID();
 function rule(ok:unknown,message:string):asserts ok {if(!ok)throw new Error(message);}
 const text = (v:unknown) => typeof v==='string' ? v.trim() : '';
+// === Days remain decimal text: no calendar conversion or arbitrary upper bound. ===
+function duration(v:unknown):string {const value=text(v);rule(v===undefined||v===''||(typeof v==='string'&&/^[0-9]+$/.test(v)),'Срок в днях должен состоять только из цифр');return value;}
 const distinct = (v:unknown):string[] => Array.isArray(v)?[...new Set(v.filter((s):s is string=>typeof s==='string'&&!!s.trim()).map(s=>s.trim()))]:[];
 const liveMember = (m:Member) => m.status==='active'||m.status==='invited';
 const editable=['title','description','objectType','region','stage','direction','sections','scale','budget','deadline','requirements','contactName'];
@@ -45,7 +47,7 @@ function accepted(d:WorkspaceData,o:WorkspaceOrder,section:string) {return d.sub
 function cleanPatch(p:Record<string,any>,keys:string[]) {
   const result:Record<string,any>={};
   rule(p&&typeof p==='object'&&!Array.isArray(p),'Нет изменений');
-  for(const k of Object.keys(p)) {rule(keys.includes(k),'Это поле нельзя изменить: '+k);result[k]=k==='sections'?distinct(p[k]):text(p[k]);}
+  for(const k of Object.keys(p)) {rule(keys.includes(k),'Это поле нельзя изменить: '+k);result[k]=k==='sections'?distinct(p[k]):k==='durationDays'?duration(p[k]):text(p[k]);}
   rule(Object.keys(result).length>0,'Нет изменений');return result;
 }
 function validatePatch(d:WorkspaceData,o:WorkspaceOrder,p:Record<string,any>) {
@@ -104,7 +106,7 @@ export function applyCommand(input:WorkspaceData,actor:User|null,command:Command
     if(o.scale!=='team')rule(secs.length===o.sections.length,'Один исполнитель должен вести все разделы заявки');
     rule(!current.some(m=>m.sections.some(s=>secs.includes(s))),'Раздел уже закреплён за другим исполнителем');
     rule(!secs.some(s=>accepted(d,o,s)),'Принятые разделы нельзя назначить повторно');
-    d.members.push({id:uid(),orderId:o.id,userId:target.id,userName:target.name,sections:secs,status:active?'active':'invited',budget:text(command.budget)||response?.proposedBudget,deadline:text(command.deadline)||response?.proposedDeadline,createdAt:now});
+    d.members.push({id:uid(),orderId:o.id,userId:target.id,userName:target.name,sections:secs,status:active?'active':'invited',budget:text(command.budget)||response?.proposedBudget,deadline:text(command.deadline)||response?.proposedDeadline,durationDays:command.durationDays===undefined?response?.proposedDurationDays:duration(command.durationDays),createdAt:now});
     if(active){o.status='in_progress';if(o.scale!=='team'){o.assignedDesignerId=target.id;o.assignedDesignerName=target.name;}}
     event(o.id,(active?'Назначен исполнитель: ':'Приглашён исполнитель: ')+target.name+' · '+secs.join(', '));
   };
@@ -122,7 +124,7 @@ export function applyCommand(input:WorkspaceData,actor:User|null,command:Command
       rule(!d.responses.some(r=>r.orderId===o.id&&r.designerId===user.id),'Вы уже откликались на эту заявку');
       const sections=distinct(command.sections?.length?command.sections:o.sections);rule(sections.length&&sections.every(s=>o.sections.includes(s)),'Выберите разделы из заявки');
       if(o.scale!=='team')rule(sections.length===o.sections.length,'Отклик на одного исполнителя должен охватывать все разделы');
-      d.responses.push({id:uid(),orderId:o.id,designerId:user.id,designerName:user.name,designerCompany:user.company,message:text(command.message),sections,proposedBudget:text(command.budget),proposedDeadline:text(command.deadline),createdAt:now});o.responsesCount=d.responses.filter(r=>r.orderId===o.id).length;event(o.id,'Получен отклик от '+user.name);break;
+      d.responses.push({id:uid(),orderId:o.id,designerId:user.id,designerName:user.name,designerCompany:user.company,message:text(command.message),sections,proposedBudget:text(command.budget),proposedDeadline:text(command.deadline),proposedDurationDays:duration(command.durationDays),createdAt:now});o.responsesCount=d.responses.filter(r=>r.orderId===o.id).length;event(o.id,'Получен отклик от '+user.name);break;
     }
     case 'invite': owner();open(); {const target=users.find(u=>u.id===command.userId);rule(target,'Исполнитель не найден');addMember(target,command.sections,false);} break;
     case 'assignResponse':owner();open();rule(response,'Отклик не найден');if(o.scale!=='team')rule(o.sections.every(s=>response.sections.includes(s)),'Отклик не охватывает все разделы: отправьте исполнителю приглашение на полный объём');rule(distinct(command.sections?.length?command.sections:response.sections).every(s=>response.sections.includes(s)),'Назначение не может расширять разделы отклика');{const target=users.find(u=>u.id===response.designerId)||({id:response.designerId,name:response.designerName,role:'designer'} as User);addMember(target,command.sections?.length?command.sections:(o.scale==='team'?response.sections:o.sections),o.scale!=='team');}break;
@@ -150,7 +152,7 @@ export function applyCommand(input:WorkspaceData,actor:User|null,command:Command
       owner();rule(!o.archived&&!['completed','cancelled'].includes(o.status),'Заявка закрыта');const p=cleanPatch(command.patch,editable);const assigned=d.members.some(m=>m.orderId===o.id&&liveMember(m));rule(!assigned||Object.keys(p).every(k=>simple.includes(k)),'Изменение условий требует согласования с исполнителями');updateOrder(d,o,p);event(o.id,'Изменены поля: '+Object.keys(p).join(', '));break;
     }
     case 'proposeChange': {
-      owner();open();const p=cleanPatch(command.patch,member?['budget','deadline','sections']:editable);if(!member)validatePatch(d,o,p);else {rule(liveMember(member),'Назначение уже снято');rule(!('sections'in p),'Для изменения разделов снимите назначение и согласуйте новое');}
+      owner();open();const p=cleanPatch(command.patch,member?['budget','deadline','durationDays','sections']:editable);if(!member)validatePatch(d,o,p);else {rule(liveMember(member),'Назначение уже снято');rule(!('sections'in p),'Для изменения разделов снимите назначение и согласуйте новое');}
       rule(text(command.reason),'Объясните причину изменения');const approvers=distinct(member?[member.userId]:d.members.filter(m=>m.orderId===o.id&&liveMember(m)).map(m=>m.userId));rule(approvers.length,'У заявки ещё нет назначенных исполнителей — измените её напрямую');const target: any=member||o;
       d.changes.push({id:uid(),orderId:o.id,memberId:member?.id,patch:p,before:Object.fromEntries(Object.keys(p).map(k=>[k,target[k]])),reason:text(command.reason),requiredApprovers:approvers,approvedBy:[],status:'pending',createdAt:now});event(o.id,'Предложено изменение условий: '+text(command.reason));break;
     }

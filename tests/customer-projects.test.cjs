@@ -130,7 +130,7 @@ test('6.docx: executor sees own participation tab and compact application condit
   assert.match(html,/aria-label="Участие в проекте"/);
   assert.equal((html.match(/role="tab"/g) || []).length, 5);
   assert.doesNotMatch(html,/<dt>Отклики<\/dt>/);
-  assert.match(html,/РД \/ АР/);
+  assert.match(html, /Рабочая документация \/ <abbr[^>]*title="Архитектурные решения"[^>]*>АР/);
   assert.match(html,/inputMode="numeric"/i);
 });
 
@@ -170,13 +170,14 @@ test('project detail exposes six tabs, a compact overview, a timeline and a side
 });
 
 // === Reference 3.docx: compact rich project cards and real message/result/file rows ===
-test('customer project cards include thumbnail, description, icons and a legacy deadline', () => {
+test('customer project cards include thumbnail, description, icons and publication date without response deadline', () => {
   const { CustomerProjects } = screen('app/v2/_screens/workspace-hub.jsx', owner, [{ ...order, deadline: '30.09.2026' }]);
   const html = renderToStaticMarkup(React.createElement(CustomerProjects, { user: owner, go() {}, openLive() {} }));
   assert.match(html, /wh-project-card/);
   assert.match(html, /<img/);
   assert.match(html, /Торговый центр\. Тестовое описание/);
-  assert.match(html, /30\.09\.2026/);
+  assert.doesNotMatch(html, /30\.09\.2026/);
+  assert.match(html, /24\.11\.2026/);
   assert.match(html, /<svg/);
 });
 
@@ -239,4 +240,19 @@ test('owner can select actual responses for comparison without fabricated rating
   assert.match(html, /Сравнить отклики/);
   assert.match(html, /Сравнить отклик Исполнитель a/);
   assert.doesNotMatch(html, /Индекс доверия|Безопасная сделка|Эталон/);
+});
+
+// === 7.docx: display durations faithfully and hide the old response cutoff. ===
+test('project conditions show publication and full stage but no response cutoff',()=>{
+ const {LiveOrder}=screen('app/v2/_screens/live_order.jsx',owner,[order]);
+ const html=renderToStaticMarkup(React.createElement(LiveOrder,{orderId:order.id,go(){}}));
+ assert.match(html,/Опубликован 24\.11\.2026/);
+ assert.match(html,/Рабочая документация/);
+ assert.doesNotMatch(html,/01\.12\.2026|До 01|Срок по согласованию/);
+});
+test('owner responses show days and preserve a legacy calendar proposal',()=>{
+ const responses=[{id:'new',orderId:order.id,designerId:'e1',designerName:'Новый',sections:['АР'],proposedDurationDays:'45'}, {id:'old',orderId:order.id,designerId:'e2',designerName:'Старый',sections:['АР'],proposedDeadline:'2026-12-20'}];
+ const {LiveOrder}=screen('app/v2/_screens/live_order.jsx',owner,[order],{responses});
+ const html=renderToStaticMarkup(React.createElement(LiveOrder,{orderId:order.id,go(){}}));
+ assert.match(html,/45 дн\./);assert.match(html,/20\.12\.2026/);assert.doesNotMatch(html,/Дата не распознана/);
 });

@@ -97,6 +97,7 @@ export interface OrderResponse {
   message: string;
   proposedBudget?: string;
   proposedDeadline?: string;
+  proposedDurationDays?: string;
   createdAt: string;
 }
 

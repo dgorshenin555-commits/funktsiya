@@ -7,7 +7,7 @@
 import * as React from "react";
 import { SCREENS } from "./registry";
 import { DIRECTIONS, getDirectionSections } from "@/lib/directions";
-const STEPS = ["Тип объекта", "Регион и направление", "Разделы", "Бюджет и сроки", "Файлы"];
+const STEPS = ["Тип объекта", "Регион и направление", "Разделы", "Бюджет", "Файлы"];
 const STAGE_OPTS = DIRECTIONS.map(d => [d.code, d.name]);
 const ATTRACT = ["Один специалист", "Команда", "Организация"];
 const TYPES = [
@@ -41,7 +41,7 @@ const sectPlural = n => { const a = Math.abs(n) % 100, b = a % 10; if (a > 10 &&
 const stageName = code => (STAGE_OPTS.find(s => s[0] === code) || [])[1] || code;
 const exemptExpertise = type => type === "Частное строительство";
 /* сколько шагов заполнено — для счётчика предпросмотра */
-const filledCount = f => [f.type && f.title.trim(), DIRECTIONS.some(d => d.code === f.stage) && f.attract, f.sel.length, (f.byOffer || f.budget) && f.due ? 1 : (f.budget || f.due), f.files.length].filter(Boolean).length;
+const filledCount = f => [f.type && f.title.trim(), DIRECTIONS.some(d => d.code === f.stage) && f.attract, f.sel.length, (f.byOffer || f.budget), f.files.length].filter(Boolean).length;
 /* Готов ли шаг к переходу дальше. Обязательное — только то, без чего заявку
    нельзя показать исполнителям; подтип, бюджет, сроки и файлы необязательны. */
 const canNext = (step, f) => {

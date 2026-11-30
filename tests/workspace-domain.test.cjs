@@ -115,3 +115,24 @@ test('выбор отклика не расширяет предложенный
   assert.throws(()=>send(d,customer,{type:'assignResponse',responseId:d.responses[0].id,sections:['КР']}));
   assert.throws(()=>send(project('single'),first,{type:'respond',orderId:'o',message:'Только АР',sections:['АР']}));
 });
+
+// === 7.docx: duration is independent of a calendar deadline and survives assignment. ===
+test('срок отклика в днях сохраняется при назначении без превращения в дату',()=>{
+ let d=send(project('single'),first,{type:'respond',orderId:'o',message:'Выполню',durationDays:'45'});
+ assert.equal(d.responses[0].proposedDurationDays,'45');
+ assert.equal(d.responses[0].proposedDeadline,'');
+ d=send(d,customer,{type:'assignResponse',responseId:d.responses[0].id,sections:['АР','КР']});
+ assert.equal(d.members[0].durationDays,'45');
+});
+test('срок в днях допускает только цифры без ограничения календарным форматом',()=>{
+ for(const value of ['45 дней','-1','1.5','2026-12-01']) assert.throws(()=>send(project(),first,{type:'respond',orderId:'o',message:'Да',durationDays:value}),/цифр/);
+ assert.equal(send(project(),first,{type:'respond',orderId:'o',message:'Да',durationDays:'3650'}).responses[0].proposedDurationDays,'3650');
+});
+
+test('изменение срока участника в днях проходит через согласование',()=>{
+ let d=active();const id=d.members[0].id;
+ d=send(d,customer,{type:'proposeChange',orderId:'o',memberId:id,patch:{durationDays:'60'},reason:'Дополнительный объём'});
+ assert.equal(d.members[0].durationDays,'');
+ d=send(d,first,{type:'voteChange',changeId:d.changes[0].id,accept:true});
+ assert.equal(d.members[0].durationDays,'60');
+});

@@ -12,18 +12,14 @@ import { Icon } from "../../_orders/icons";
 import { useApp } from "@/lib/store";
 import { useWorkspace } from "@/lib/workspace-context";
 import { WorkspaceHub, WorkspaceCatalog, WorkspaceProfile, WorkspaceMessages, WorkspaceGate, WorkspaceTabs, WorkspaceActivity, CustomerProjects, belongsToActor } from "./workspace-hub";
-import { OBJECT_TYPE_LABELS, STAGE_LABELS } from "@/lib/constants";
-import { DIRECTIONS } from "@/lib/directions";
+import { OBJECT_TYPE_LABELS } from "@/lib/constants";
+import { DIRECTIONS, getDirectionSections } from "@/lib/directions";
 import { matchesOrderProfile } from "@/lib/order-matching";
 const { useState, useEffect } = React;
 
 /* Заявка общего хранилища → карточка списка Б. Поле live отличает настоящие
    заявки от демо-витрины REQS. */
 const SCALE_RU = { single: "Один специалист", team: "Команда", org: "Организация" };
-const fmtDate = iso => {
-  const d = new Date(iso);
-  return isNaN(d.getTime()) ? String(iso) : d.toLocaleDateString("ru-RU");
-};
 const fmtPubl = iso => {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return "недавно";
@@ -34,9 +30,8 @@ const orderToCard = (o, uid) => ({
   id: o.id, live: true, demo: !!o.demo, mine: !!uid && o.customerId === uid,
   t: o.title, city: o.region || "Регион не указан",
   type: OBJECT_TYPE_LABELS[o.objectType] || o.objectType,
-  stage: STAGE_LABELS[o.stage] || o.stage,
+  stage: ({sketch:"Эскизный проект",P:"Проектная документация",PD:"Проектная документация",RD:"Рабочая документация"})[o.stage] || o.stage,
   secs: o.sections || [], budget: o.budget || "ждём предложений",
-  days: o.deadline ? "до " + fmtDate(o.deadline) : "по согласованию",
   resp: o.responsesCount || 0, bids: [], publ: fmtPubl(o.createdAt),
   kind: DIRECTIONS.find(d => d.code === (o.direction || (o.stage === "RD" ? "rd" : "pd")))?.name || "Проектирование", attract: SCALE_RU[o.scale] || o.scale,
   note: o.description || "", files: 0, objType: OBJECT_TYPE_LABELS[o.objectType] || o.objectType,
@@ -190,8 +185,7 @@ function buildFilters(list) {
     const count = new Map();
     list.forEach(r => val(r).forEach(v => count.set(v, (count.get(v) || 0) + 1)));
     const opts = [...count.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])));
-    // Разделов много — показываем самые частые, иначе рельс уезжает на два экрана.
-    return { g, val, opts: g === "Раздел" ? opts.slice(0, 10) : opts };
+    return { g, val, opts };
   });
 }
 
@@ -383,7 +377,7 @@ function Home({ go, goPro, goCli, regCli, regPro, user, canOrder }) {
                     onClick={g.k === "cli" ? goCli : goPro}>
                     {user ? (g.k === "cli" ? (canOrder ? "Разместить заявку" : "К заявкам") : "К заявкам") : g.cta} <Arr />
                   </button>
-                  {!(isExecutor && g.k === "cli") && <button className="gate__sec" onClick={() => g.k === "cli" ? go(g.secGo) : go("reqs")}>{g.sec} <Arr s={13} /></button>}
+                  {g.k === "cli" && !isExecutor && <button className="gate__sec" onClick={() => g.k === "cli" ? go(g.secGo) : go("reqs")}>{g.sec} <Arr s={13} /></button>}
                 </div>
               </div>
             ))}
@@ -496,108 +490,37 @@ function Home({ go, goPro, goCli, regCli, regPro, user, canOrder }) {
 }
 
 /* ---------------- заявки ---------------- */
-function Reqs({ go, pubs = [], curPublished, flash, onFlashOff, openMine, openLive, goCli, regPro, regCli, user, isExecutor, canOrder }) {
-  const [tab, setTab] = useState(!isExecutor && pubs.some(r => r.mine) ? "Мои" : "Все");
-  /* === Фильтр профиля включён при входе исполнителя; личные работы доступны всегда. === */
-  const [profileOnly, setProfileOnly] = useState(!!isExecutor);
-  const [on, setOn] = useState([]);
-  const [q, setQ] = useState("");
-  const toggle = v => setOn(p => p.includes(v) ? p.filter(x => x !== v) : [...p, v]);
-  const [showDemo, setShowDemo] = useState(false);
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const all = tab === "Демо-витрина" ? REQS.map(r => ({ ...r, demo: true, mine: false })) : pubs.filter(r => showDemo || !r.demo);
-  const groups = buildFilters(all);
-  const query = q.trim().toLowerCase();
-
-  /* «Мои» содержит только рабочие заявки. Старая витрина изолирована от seed базы. */
-  const list = all
-    .filter(r => ["Все", "Демо-витрина"].includes(tab) ? true : tab === "Мои" ? (!!user && r.mine && !r.demo) : r.resp > 2)
-    .filter(r => !isExecutor || !profileOnly || ["Мои", "Демо-витрина"].includes(tab) || (r.source && matchesOrderProfile(r.source, user)))
-    .filter(r => groups.every(({ val, opts }) => {
-      const active = opts.map(([v]) => v).filter(v => on.includes(v));
-      return active.length === 0 || val(r).some(v => active.includes(v));
-    }))
-    .filter(r => !query || [r.t, r.city, r.type, r.stage, ...(r.secs || [])].join(" ").toLowerCase().includes(query));
-
-  return (
-    <div className="scroll">
-      <div className="wrap">
-        <div className="requests-heading"><h1>Заявки</h1>{canOrder && <button className="btn btn-acid btn-sm" onClick={() => goCli ? goCli() : go("new")}>Разместить заявку</button>}</div>
-      </div>
-      {flash && (
-        <div className="wrap"><div className="flash">
-          <span className="flash__ic"><Chk s={13} /></span>
-          <div><b>Заявка опубликована</b><span>«{flash}» появилась в списке и в разделе «Мои». Исполнители с СРО видят её сразу.</span></div>
-          <button className="btn btn-line btn-sm" onClick={() => openMine && openMine(curPublished)}>Открыть заявку</button>
-          <button className="flash__x" onClick={onFlashOff}>✕</button>
-        </div></div>
-      )}
-      {!user && <div className="wrap">
-        <div className="gbar">
-          <span className="gbar__t">Вы смотрите заявки как гость</span>
-          <p>Список, разделы и сроки открыты всем. Аккаунт нужен, чтобы откликнуться или опубликовать свою.</p>
-          <div className="row g8" style={{ flexWrap: "wrap" }}>
-            <button className="btn btn-acid btn-sm" onClick={() => regPro && regPro()}>Регистрация исполнителя</button>
-            <button className="btn btn-line btn-sm" onClick={() => regCli && regCli()}>Регистрация заказчика</button>
-          </div>
-        </div>
-      </div>}
-      <div className="wrap reqs">
-        <aside className="rail">
-          <button className="btn btn-line requests-filter-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(v => !v)}>Фильтры и поиск{on.length || q ? " · выбраны" : ""}</button>
-          <div className="requests-filter-body" data-open={filtersOpen}>
-          {isExecutor && <div className="rail__g"><label><input type="checkbox" checked={profileOnly} onChange={e => setProfileOnly(e.target.checked)} /> Мои направления и разделы</label><p className="lbl">{["Мои", "Демо-витрина"].includes(tab) ? "На этой вкладке фильтр профиля не применяется." : profileOnly ? "Совпадения по направлению, типу объекта и разделам профиля." : "Показаны заявки по всем направлениям и разделам."}</p><button className="btn btn-line btn-sm" onClick={() => go("set")}>Настроить профиль</button></div>}
-          <div className="rail__g">
-            <span className="lbl">Поиск</span>
-            <input className="inp" style={{ height: 42, fontSize: 14 }} placeholder="Раздел, город, объект"
-              value={q} onChange={e => setQ(e.target.value)} />
-          </div>
-          {groups.map(({ g, opts }) => opts.length > 0 && (
-            <div className="rail__g" key={g}>
-              <span className="lbl">{g}</span>
-              {opts.map(([v, n]) => (
-                <div className={"fchk" + (on.includes(v) ? " on" : "")} key={v} onClick={() => toggle(v)}><i />{v}<em>{n}</em></div>
-              ))}
-            </div>
-          ))}
-          <button className="btn btn-line btn-sm" onClick={() => { setOn([]); setQ(""); setProfileOnly(false); }}>Сбросить фильтры</button>
-          </div>
-        </aside>
-
-        <main>
-          <label className="wh-demo-toggle"><input type="checkbox" checked={showDemo} onChange={e => setShowDemo(e.target.checked)} /> Показать демонстрационные заявки</label>
-          <div className="sec-h">
-            {/* Гостю — витринный заголовок Дениса, вошедшему — по его роли.
-                Вкладка «Мои» появляется только когда есть чьи заявки показывать. */}
-            <div>
-              <span className="lbl">{user ? "Открытые заявки" : "Открытые заявки · упрощённый вид"}</span>
-              <h2 style={{ marginTop: 8 }}>
-                {!user ? "Что публикуют заказчики" : isExecutor && profileOnly && !["Мои", "Демо-витрина"].includes(tab) ? "Подбор по вашим разделам" : "Заявки на площадке"}
-              </h2>
-            </div>
-            <div className="row g12">
-              <div className="seg">{(user ? ["Все", "Мои", "Горячие", "Демо-витрина"] : ["Все", "Горячие", "Демо-витрина"]).map(t => <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{t}</button>)}</div>
-            </div>
-          </div>
-
-          {/* Настоящие заявки (r.live) открываются в LiveOrder на реальных данных;
-              демо-витрина ведёт на демо-экраны как раньше. */}
-          <div style={{ display: "grid", gap: 14 }}>
-            {!list.length && <div className="box" role="status"><h3>По выбранным фильтрам заявок нет</h3>{isExecutor && profileOnly && !["Мои", "Демо-витрина"].includes(tab) && <p>Подбор учитывает выбранные в профиле направления и разделы. Заполните профиль или отключите фильтр, чтобы посмотреть все заявки.</p>}<button className="btn btn-line btn-sm" onClick={() => {setProfileOnly(false);setOn([]);setQ("");setTab("Все");}}>Показать все заявки</button></div>}
-            {list.map(r => (
-              <article className="card application-card" key={r.id}>
-                <button className="application-open" aria-label={"Открыть заявку " + r.t} onClick={() => r.live ? openLive?.(r.id) : go(r.kind === "Экспертиза" ? "exp" : "detail")}>
-                  <span className="application-thumb">{IMG[({industrial:"hero-industrial-2.png",private:"hero-private-2.png"})[r.source?.objectType] || "hero-commercial-2.png"] && <img src={IMG[({industrial:"hero-industrial-2.png",private:"hero-private-2.png"})[r.source?.objectType] || "hero-commercial-2.png"]} alt=""/>}</span>
-                  <span className="application-body"><span className="application-dates">Опубликовано {r.publ}{r.demo ? " · Демонстрационная заявка" : ""}</span><span className="application-title"><h3>{r.t}</h3></span>{r.note && <span className="application-description">{r.note}</span>}<span className="application-meta"><span><Icon name="pin" size={14}/>{r.city}</span><span><Icon name="building" size={14}/>{r.type}</span><span><Icon name="clock" size={14}/>Срок: {r.days}</span></span><span className="application-sections">{r.secs.map(s => <span className="tag" key={s}>{r.stage} / {s}</span>)}</span><span className="application-footer"><b><Icon name="wallet" size={16}/>{user ? r.budget : budRange(r.budget)}</b><span><Icon name="comment" size={14}/>Отклики: {r.resp}</span></span></span>
-                </button>
-              </article>
-            ))}
-          </div>
-        </main>
-      </div>
-
+function Reqs({ go, pubs = [], user, isExecutor, canOrder, openLive, goCli }) {
+  // === All filters share one real dataset; profile restriction never affects personal work. ===
+  const [tab,setTab] = useState("Все"), [profileOnly,setProfileOnly] = useState(!!isExecutor);
+  const [q,setQ] = useState(""), [on,setOn] = useState({}), [status,setStatus] = useState("");
+  const [view,setView] = useState("list"), [quick,setQuick] = useState("");
+  const all = pubs.filter(r => !r.demo), groups = buildFilters(all);
+  const reset = () => {setQ("");setOn({});setStatus("");setQuick("");setProfileOnly(false);setTab("Все");};
+  const list = all.filter(r => tab !== "Мои" || (!!user && r.mine))
+    .filter(r => tab !== "Горячие" || r.resp > 2)
+    .filter(r => !isExecutor || !profileOnly || tab === "Мои" || (r.source && matchesOrderProfile(r.source,user)))
+    .filter(r => groups.every(({g,val}) => !on[g] || val(r).includes(on[g])))
+    .filter(r => !status || r.source?.status === status)
+    .filter(r => !quick || (quick === "budget" ? Number(String(r.budget).replace(/[^0-9]/g,"")) >= 10000000 : quick === "responses" ? r.resp > 2 : r.source?.objectType === quick))
+    .filter(r => !q.trim() || [r.t,r.note,r.city,r.type,r.stage,...r.secs].join(" ").toLowerCase().includes(q.trim().toLowerCase()));
+  return <div className="scroll"><main className="wrap requests-page">
+    <div className="requests-heading"><h1>Заявки</h1>{canOrder && <button className="btn btn-acid btn-sm" onClick={() => goCli ? goCli() : go("new")}>Разместить заявку</button>}</div>
+    <section className="requests-toolbar" aria-label="Фильтры заявок">
+      <label className="requests-search">Поиск<input className="inp" placeholder="Раздел, город, объект" value={q} onChange={e => setQ(e.target.value)}/></label>
+      {isExecutor && <div className="requests-profile"><label><input type="checkbox" checked={profileOnly} onChange={e => setProfileOnly(e.target.checked)}/> Мои направления и разделы</label><button className="btn btn-line btn-sm" onClick={() => go("set")}>Настроить профиль</button></div>}
+      <div className="requests-quick">{[["commercial","Коммерческие"],["industrial","Промышленность"],["budget","Бюджет 10 млн+"],["responses","Много откликов"]].map(([id,label]) => <button className={"tag" + (quick === id ? " on" : "")} aria-pressed={quick === id} key={id} onClick={() => setQuick(quick === id ? "" : id)}>{label}</button>)}</div>
+      <div className="requests-controls">{groups.map(({g,opts}) => <label key={g}>{g}<select className="inp" value={on[g] || ""} onChange={e => setOn({...on,[g]:e.target.value})}><option value="">{g === "Тип заявки" ? "Все типы" : g === "Стадия" ? "Все стадии" : "Все разделы"}</option>{opts.map(([v,n]) => <option value={v} key={v}>{v} ({n})</option>)}</select></label>)}<label>Статус<select className="inp" value={status} onChange={e => setStatus(e.target.value)}><option value="">Все статусы</option>{[["published","Опубликована"],["in_progress","В работе"],["completed","Завершена"],["draft","Черновик"],["cancelled","Отменена"]].map(([id,label]) => <option key={id} value={id}>{label}</option>)}</select></label><button className="btn btn-line btn-sm" onClick={reset}>Сбросить фильтры</button></div>
+    </section>
+    <div className="requests-results"><span className="lbl">Найдено: {list.length} из {all.length}</span><div className="seg">{(user ? ["Все","Мои","Горячие"] : ["Все","Горячие"]).map(t => <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{t}</button>)}</div><div className="seg" role="group" aria-label="Вид заявок"><button aria-pressed={view === "list"} className={view === "list" ? "on" : ""} onClick={() => setView("list")}>Список</button><button aria-pressed={view === "cards"} className={view === "cards" ? "on" : ""} onClick={() => setView("cards")}>Карточки</button></div></div>
+    <div className={"application-grid application-grid--" + view}>
+      {!list.length && <div className="box" role="status"><h3>По выбранным фильтрам заявок нет</h3>{isExecutor && profileOnly && tab !== "Мои" && <p>Заполните профиль или отключите фильтр, чтобы посмотреть все заявки.</p>}<button className="btn btn-line btn-sm" onClick={reset}>Показать все заявки</button></div>}
+      {list.map(r => <article className="card application-card" key={r.id}><button className="application-open" aria-label={"Открыть заявку " + r.t} onClick={() => openLive?.(r.id)}>
+        <span className="application-thumb">{IMG[({industrial:"hero-industrial-2.png",private:"hero-private-2.png"})[r.source?.objectType] || "hero-commercial-2.png"] && <img src={IMG[({industrial:"hero-industrial-2.png",private:"hero-private-2.png"})[r.source?.objectType] || "hero-commercial-2.png"]} alt=""/>}</span>
+        <span className="application-body"><span className="application-dates">Опубликовано {r.publ}</span><span className="application-title"><h3>{r.t}</h3><span>{({published:"Опубликована",in_progress:"В работе",completed:"Завершена",draft:"Черновик",cancelled:"Отменена"})[r.source?.status]}</span></span>{r.note && <span className="application-description">{r.note}</span>}<span className="application-meta"><span><Icon name="pin" size={14}/>{r.city}</span><span><Icon name="building" size={14}/>{r.type}</span><span>{r.stage}</span></span><span className="application-sections">{r.secs.map(code => <abbr className="tag" key={code} title={(getDirectionSections(r.source?.direction || (r.source?.stage === "RD" ? "rd" : "pd"),r.source?.objectType === "linear" ? "linear_object" : "capital_building").find(s => (s.code || s.number) === code)?.name) || code}>{code}</abbr>)}</span><span className="application-footer"><b><Icon name="wallet" size={16}/>{user ? r.budget : budRange(r.budget)}</b><span><Icon name="comment" size={14}/>Отклики: {r.resp}</span></span></span>
+      </button></article>)}
     </div>
-  );
+  </main></div>;
 }
 
 /* ---------------- shell ---------------- */
@@ -636,7 +559,7 @@ function NewApp() {
     const k = allowedScreen(key);
     setMenu(false); setLmenu(false);
     if (k === "pick") setCatalogSection(selection.section || "");
-    if (k === "live") setLiveId(selection.orderId);
+    if (k === "live") {setLiveId(selection.orderId);setLastProject({id:selection.orderId,userId:user?.id});}
     if (k === "profile") setProfileId(selection.userId);
     window.history.pushState({ ...window.history.state, fnScreen: { key:k, selection, userId:user?.id } }, "", window.location.href);
     setScr(k);
@@ -645,7 +568,8 @@ function NewApp() {
     const restore = event => {
       const route = event.state?.fnScreen;
       setScr(route?.userId === user?.id ? allowedScreen(route.key) : "home");
-      if (route?.selection?.orderId) setLiveId(route.selection.orderId);
+      if (route?.userId === user?.id && route?.selection?.orderId) {setLiveId(route.selection.orderId);setLastProject({id:route.selection.orderId,userId:user?.id});}
+      else if (route?.userId !== user?.id) {setLiveId(null);setLastProject(null);}
       if (route?.selection?.userId) setProfileId(route.selection.userId);
       setCatalogSection(route?.selection?.section || "");
       setMenu(false);setLmenu(false);
@@ -666,6 +590,8 @@ function NewApp() {
   const openMine = req => { if (req) openLive(req.id); };
   /* Деталь настоящей заявки (LiveOrder) — по id из хранилища. */
   const [liveId, setLiveId] = useState(null);
+  const [lastProject,setLastProject] = useState(null);
+  useEffect(() => {setLastProject(null);},[user?.id]);
   const openLive = id => {
     go("live",{orderId:id});
   };
@@ -721,7 +647,7 @@ function NewApp() {
     live: () => <SCREENS.LiveOrder go={go} orderId={liveId} />,
     track: () => <SCREENS.ReqTrack go={go} req={cur} />,
     detail: () => <SCREENS.OrderDetail go={go} />, order: () => <SCREENS.OrderCard go={go} />, prof: () => <SCREENS.ProProfile go={go} />,
-    pick: () => <WorkspaceCatalog key={catalogSection} initialSection={catalogSection} user={user} go={go} openProfile={openProfile} DemoPick={SCREENS.Pick} />, solo: () => <SCREENS.SoloProfile go={go} />, cat: () => <SCREENS.Cat />,
+    pick: () => <WorkspaceCatalog key={catalogSection} initialSection={catalogSection} user={user} go={go} openProfile={openProfile} />, solo: () => <SCREENS.SoloProfile go={go} />, cat: () => <SCREENS.Cat />,
     new: () => <SCREENS.OrderNew go={go} onPublish={publish} />, exp: () => <SCREENS.Expertise go={go} />,
     norm: () => <SCREENS.Standards />, msg: () => <WorkspaceMessages user={user} openLive={openLive} />, an: () => <SCREENS.Analytics />,
     price: () => <SCREENS.Pricing />, set: () => <SCREENS.Settings />,
@@ -745,6 +671,7 @@ function NewApp() {
           <span className="spacer" />
         </>) : (<>
         <nav className="nav" aria-label="Разделы сайта">
+          {scr !== "live" && lastProject && lastProject.userId === user?.id && orders.some(o => o.id === lastProject.id && !o.demo) && <button className="return-project" onClick={() => openLive(lastProject.id)}>Вернуться в проект</button>}
           {NAVS.map(([k, l]) => <button key={k} className={scr === k ? "on" : ""} onClick={() => go(k)}>{l}</button>)}
           {MORE.filter(([k]) => !user || !["msg","set"].includes(k)).map(([k,l]) => <button key={k} className={scr === k ? "on" : ""} onClick={() => go(k)}>{l}</button>)}
         </nav>
