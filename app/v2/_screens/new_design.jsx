@@ -6,7 +6,7 @@
    генератор не гоняем — он вернёт файл к состоянию выгрузки. */
 import * as React from "react";
 import { SCREENS } from "./registry";
-import { authUrl } from "./links";
+import { authUrl, V2_HOME } from "./links";
 import { IMG } from "../_assets";
 import { Icon } from "../../_orders/icons";
 import { useApp } from "@/lib/store";
@@ -360,6 +360,7 @@ const GATES = [
 function Home({ go, goPro, goCli, regCli, regPro, user, canOrder }) {
   const [open, setOpen] = useState(null);
   const [capOpen, setCapOpen] = useState(0);
+  const isExecutor = ["designer", "expert"].includes(user?.role);
   return (
     <div className="scroll">
       <div className="wrap">
@@ -382,7 +383,7 @@ function Home({ go, goPro, goCli, regCli, regPro, user, canOrder }) {
                     onClick={g.k === "cli" ? goCli : goPro}>
                     {user ? (g.k === "cli" ? (canOrder ? "Разместить заявку" : "К заявкам") : "К заявкам") : g.cta} <Arr />
                   </button>
-                  <button className="gate__sec" onClick={() => g.k === "cli" ? go(g.secGo) : go("reqs")}>{g.sec} <Arr s={13} /></button>
+                  {!(isExecutor && g.k === "cli") && <button className="gate__sec" onClick={() => g.k === "cli" ? go(g.secGo) : go("reqs")}>{g.sec} <Arr s={13} /></button>}
                 </div>
               </div>
             ))}
@@ -394,7 +395,7 @@ function Home({ go, goPro, goCli, regCli, regPro, user, canOrder }) {
           </div>
           <div className="hero__note">
             <span className="dot" style={{ background: "var(--moss)" }} />Регистрация занимает минуту. Смотреть заявки и исполнителей можно и без аккаунта.
-            <a className="gate__in" href={authUrl()} style={{ textDecoration: "none" }}>Уже есть аккаунт — войти</a>
+            {!user && <a className="gate__in" href={authUrl()} style={{ textDecoration: "none" }}>Уже есть аккаунт — войти</a>}
           </div>
         </section>
       </div>
@@ -461,7 +462,7 @@ function Home({ go, goPro, goCli, regCli, regPro, user, canOrder }) {
                   </div>
                 ))}
               </div>
-              <button className="btn btn-line btn-sm" onClick={() => go("price")}>Тарифы и комиссия <Arr s={13} /></button>
+              {!isExecutor && <button className="btn btn-line btn-sm" onClick={() => go("price")}>Тарифы и комиссия <Arr s={13} /></button>}
             </div>
           </div>
         </section>
@@ -476,13 +477,13 @@ function Home({ go, goPro, goCli, regCli, regPro, user, canOrder }) {
             ))}
           </div>
 
-          <div className="cta">
+          {canOrder && <div className="cta">
             <div>
               <h2>Первая заявка — пять минут</h2>
               <p>Не знаете, какие разделы нужны — подскажем по типу объекта. Описание можно оставить своими словами.</p>
             </div>
             <button className="btn btn-ink" onClick={() => go("new")}>Разместить заявку <Arr /></button>
-          </div>
+          </div>}
         </section>
 
         <footer className="foot">
@@ -671,10 +672,10 @@ function NewApp() {
   const openProfile = id => { if (id === user?.id) go("set"); else if (!isExecutor && !isMaker) go("profile",{userId:id}); };
   /* === Вход через общий аккаунт; старые адреса кабинетов ведут в workspace. === */
   const toAuth = (mode, role) => { setMenu(false); setLmenu(false); window.location.href = authUrl(mode, role); };
-  const goCli = () => { setMenu(false); if (!user) return toAuth("register", "customer"); go(isCustomer ? "new" : "set"); };
+  const goCli = () => { setMenu(false); if (!user) return toAuth("register", "customer"); go(isCustomer ? "new" : isExecutor ? "reqs" : "set"); };
   const regCli = () => toAuth("register", "customer");
   const regPro = () => toAuth("register", "executor");
-  const goPro = () => { setMenu(false); if (!user) return toAuth("register", "executor"); go(isExecutor ? "home" : "set"); };
+  const goPro = () => { setMenu(false); if (!user) return toAuth("register", "executor"); go(isMaker ? "set" : "reqs"); };
   /* Каталог исполнителей нужен заказчику; самому исполнителю и производителю —
      нет (замечание Дениса от 20.08). «Производители» оставлены всем по решению
      заказчика от 20.08 (вопрос 21). */
@@ -702,9 +703,8 @@ function NewApp() {
   };
   const MORE = [...(isExecutor ? [] : [["exp", "Экспертиза", ""]]), ["norm", "Нормативы", ""], ["msg", "Сообщения", ""], ["an", "Аналитика рынка", ""], ...(isExecutor ? [] : [["price", "Тарифы", ""]]), ["set", "Настройки", ""]];
   const SCR = {
-    home: () => user
-      ? <WorkspaceHub user={user} go={go} openLive={openLive} />
-      : HOME_CONCEPT && SCREENS.HomeConcept
+    // === Главная сайта едина для всех; кабинет открывается отдельными разделами. ===
+    home: () => HOME_CONCEPT && SCREENS.HomeConcept
         ? <SCREENS.HomeConcept go={go} regCli={regCli} regPro={regPro} />
         : <Home go={go} goPro={goPro} goCli={goCli} regCli={regCli} regPro={regPro} user={user} canOrder={canOrder} />,
     creg: () => <WorkspaceHub user={user} go={go} openLive={openLive} />,
@@ -732,12 +732,12 @@ function NewApp() {
     pprof: () => <SCREENS.Settings />,
   };
   /* === Загрузка базы: ошибка IndexedDB не маскируется пустым кабинетом. === */
-  const needsWorkspace = user || ["reqs", "pick", "profile", "msg", "live", "cwork", "pwork", "cprof", "pprof", "pro", "prowork", "creg", "cint"].includes(scr);
+  const needsWorkspace = scr !== "home" && (user || ["reqs", "pick", "profile", "msg", "live", "cwork", "pwork", "cprof", "pprof", "pro", "prowork", "creg", "cint"].includes(scr));
 
   return (
     <div className="nd" onClick={() => { if (menu) setMenu(false); if (lmenu) setLmenu(false); }}>
       <header className={"topbar" + (CONCEPT ? " topbar--c" : "")}>
-        <div className="mark" onClick={() => go("home")}><Mark s={28} /><b>Функция</b></div>
+        <a className="mark" href={V2_HOME} aria-label="Функция — главная" style={{color:"inherit",textDecoration:"none"}} onClick={e => {if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {e.preventDefault();go("home");}}}><Mark s={28} /><b>Функция</b></a>
         {CONCEPT ? (<>
           <nav className="nav">
             {CNAV.map(([id, l]) => <button key={id} onClick={() => anchor(id)}>{l}</button>)}
@@ -786,7 +786,7 @@ function NewApp() {
         )}
 
       </header>
-      {user && ["home","reqs","msg","set","profile","cprof","pprof","myresponses","work","notifications"].includes(scr) && <WorkspaceTabs user={user} active={["profile","cprof","pprof"].includes(scr) ? "set" : scr} go={go} />}
+      {user && ["reqs","msg","set","profile","cprof","pprof","myresponses","work","notifications"].includes(scr) && <WorkspaceTabs user={user} active={["profile","cprof","pprof"].includes(scr) ? "set" : scr} go={go} />}
       {needsWorkspace && !ready ? <WorkspaceGate ready={ready} error={error} /> : <>{needsWorkspace && error && <div className="wrap wh-error" role="alert">{error.message || String(error)} <button className="btn btn-line btn-sm" onClick={() => window.location.reload()}>Повторить загрузку</button></div>}{(SCR[scr] || SCR.home)()}</>}
     </div>
   );

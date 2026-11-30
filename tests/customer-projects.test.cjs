@@ -20,7 +20,8 @@ function screen(file, user, orders, extraData = {}) {
     '@/lib/order-matching': { matchesOrderProfile: () => false },
     '@/lib/directions': { DIRECTIONS: [], getDirectionSections: () => [{ code: 'АР', name: 'Архитектурные решения' }], LEGACY_TO_DIRECTIONS: () => [], migrateDirectionSpecializations: () => [] },
     '@/lib/constants': { OBJECT_TYPE_LABELS: { commercial: 'Коммерческая недвижимость' }, STAGE_LABELS: { RD: 'РД' }, SCALE_LABELS: { single: 'Один специалист' } },
-    './links': { authUrl: () => '/v2/auth' },
+    './links': { authUrl: () => '/v2/auth', V2_HOME: '/v2' },
+    './workspace-hub': file.endsWith('new_design.jsx') ? screen('app/v2/_screens/workspace-hub.jsx', user, orders, extraData) : {},
     './registry': { SCREENS: registry },
     '../_assets': { IMG: { 'hero-commercial-2.png': '/test-commercial.png' } },
     '../../_orders/icons': iconExports,
@@ -58,11 +59,23 @@ test('customer with no own projects sees an empty state, not the public catalog'
 });
 
 // === 4.docx: cabinet tabs and role boundaries must survive future UI exports ===
-test('cabinet keeps overview, replies and editable profile one click away for both roles', () => {
+test('cabinet keeps replies and profile but has no empty overview tab', () => {
   for (const user of [owner, { id:'executor', role:'designer' }]) {
     const { WorkspaceTabs } = screen('app/v2/_screens/workspace-hub.jsx', user, []);
     const html = renderToStaticMarkup(React.createElement(WorkspaceTabs, {user,active:'set',go(){}}));
-    assert.match(html,/Обзор/);assert.match(html,/Отклики|Мои отклики/);assert.match(html,/Переписка/);assert.match(html,/Уведомления/);assert.match(html,/aria-current="page">Профиль/);
+    assert.doesNotMatch(html,/Обзор/);assert.match(html,/Отклики|Мои отклики/);assert.match(html,/Переписка/);assert.match(html,/Уведомления/);assert.match(html,/aria-current="page">Профиль/);
+  }
+});
+
+// === Public home remains the site landing page for guests and signed-in roles ===
+test('home shows the site landing page without cabinet tabs for every role', () => {
+  for (const user of [null, owner, {id:'executor',role:'designer'}, {id:'maker',role:'manufacturer'}]) {
+    const { NewApp } = screen('app/v2/_screens/new_design.jsx', user, [order]);
+    const html = renderToStaticMarkup(React.createElement(NewApp));
+    assert.match(html,/Проектирование<br\/>без <em>слепых зон/);
+    assert.doesNotMatch(html,/aria-label="Вкладки личного кабинета"|Результаты, ожидающие приёмки/);
+    assert.match(html,/<a[^>]*href="\/v2"[^>]*aria-label="Функция — главная"/);
+    if (user?.role === 'designer') assert.doesNotMatch(html,/Посмотреть исполнителей|Тарифы и комиссия|>Разместить заявку/);
   }
 });
 test('executor cannot enter the directory or view someone else through a profile link', () => {

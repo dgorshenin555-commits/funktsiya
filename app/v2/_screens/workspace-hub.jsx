@@ -32,9 +32,9 @@ const date = value => {
 };
 const statusName = { published: "Открыта", in_progress: "В работе", completed: "Завершена", draft: "Черновик", cancelled: "Отменена" };
 
-/* === Постоянные вкладки кабинета: обе роли возвращаются к обзору одним нажатием. === */
+/* === Вкладки кабинета отделены от главной сайта; пустой «Обзор» исключён. === */
 export function WorkspaceTabs({ user, active, go }) {
-  const tabs = [["home", "Обзор"], ...(user.role === "customer" ? [["reqs", "Мои проекты"], ["myresponses", "Отклики"]] : executor(user) ? [["myresponses", "Мои отклики"], ["work", "В работе"]] : []), ["msg", "Переписка"], ["notifications", "Уведомления"], ["set", "Профиль"]];
+  const tabs = [...(user.role === "customer" ? [["reqs", "Мои проекты"], ["myresponses", "Отклики"]] : executor(user) ? [["myresponses", "Мои отклики"], ["work", "В работе"]] : []), ["msg", "Переписка"], ["notifications", "Уведомления"], ["set", "Профиль"]];
   return <nav className="wrap wh-cabinet-tabs" aria-label="Вкладки личного кабинета">{tabs.map(([id,label]) => <button key={id} className={active === id ? "on" : ""} aria-current={active === id ? "page" : undefined} onClick={() => go(id)}>{label}</button>)}</nav>;
 }
 
